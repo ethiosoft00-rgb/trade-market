@@ -3,12 +3,15 @@
 //
 //  - Auth (users + admin through the same login form)
 //  - Packages, wallet (coins + birr), transactions, team commissions, rewards
-//  - Daily "collect" of every active package's earnings (once / 24h)
+//  - Daily "collect" of every active package's earnings (once / 24h PER PACKAGE)
+//  - Package purchase needs: approved birr deposit OR enough coins bought on P2P
 //  - Deposit + withdraw requests (admin approved), coin <-> birr exchange
 //  - P2P MARKET: instant trades from wallet balances, fee goes to the admin wallet
 //  - Admin panel API: users, packages, market, finance, settings
+//  - Support links (Telegram customer service, channel, WhatsApp): login required
 //
 // System rate: 1000 coins = 100 birr (admins can change it).
+// Currency: Ethiopian birr (ETB) only.
 //
 // NOTE: every join uses attach() (no Supabase embedded selects), so the error
 // "Could not find a relationship between ... in the schema cache" cannot happen.
@@ -42,8 +45,8 @@ const DEFAULT_REFERRAL_RATES = { A: 15, B: 2, C: 1 };
 
 const P2P_METHODS = ["CBE", "BOA", "Telebirr"];
 const DEFAULT_P2P = { fee: 1, refPrice: 100, minPrice: 80, maxPrice: 130 };
-const DEFAULT_CHECKIN_COINS = 10;
 const DEFAULT_FINANCE = { minDeposit: 10, minWithdraw: 50 };
+const DEFAULT_MIN_P2P_BUY = 2000;
 const MAX_OPEN_OFFERS_PER_USER = 10;
 const DAY_MS = 24 * 3600 * 1000;
 
@@ -360,11 +363,6 @@ async function getP2PSettings() {
     };
 }
 
-async function getCheckinCoins() {
-    const v = Number(await getSetting("daily_checkin_coins", DEFAULT_CHECKIN_COINS));
-    return Number.isFinite(v) && v >= 0 ? v : DEFAULT_CHECKIN_COINS;
-}
-
 async function getPaymentAccounts() {
     const list = await getSetting("payment_accounts", []);
     return Array.isArray(list) && list.length ? list : DEFAULT_ACCOUNTS;
@@ -374,6 +372,20 @@ async function getFinanceSettings() {
     const stored = await getSetting("finance_settings", null);
     const s = { ...DEFAULT_FINANCE, ...(stored && typeof stored === "object" ? stored : {}) };
     return { minDeposit: Number(s.minDeposit), minWithdraw: Number(s.minWithdraw) };
+}
+
+// A user may buy packages only after an approved deposit OR buying enough coins on P2P.
+async function packageEligibility(userId) {
+    const minBuy = Number(await getSetting("min_p2p_buy", DEFAULT_MIN_P2P_BUY));
+    const dep = await supabase.from("deposit_requests").select("id", { count: "exact", head: true })
+        .eq("user_id", userId).eq("status", "approved");
+    if (dep.error) throw dep.error;
+    if ((dep.count || 0) > 0) return { ok: true, minBuy, bought: 0 };
+    const tr = await supabase.from("p2p_trades").select("coins")
+        .eq("buyer_id", userId).eq("status", "completed");
+    if (tr.error) throw tr.error;
+    const bought = money((tr.data || []).reduce((s, t) => s + Number(t.coins || 0), 0));
+    return { ok: bought >= minBuy, minBuy, bought };
 }
 
 // birr paid for a number of coins at a price (birr per 1000 coins)
@@ -613,28 +625,27 @@ app.get("/api/health", async (req, res) => {
 });
 
 // ------------------------------------------------------------
-// PUBLIC SETTINGS
+// SUPPORT LINKS (login required: Telegram customer service,
+// Telegram channel, WhatsApp customer service)
 // ------------------------------------------------------------
 
-app.get("/api/public-settings", async (req, res) => {
+app.get("/api/support-links", requireUser, async (req, res) => {
     try {
-        const { data, error } = await supabase.from("platform_settings")
-            .select("key, value")
-            .in("key", ["support_telegram", "support_channel", "join_recommendation"]);
+        const { data, error } = await supabase.from("platform_settings").select("key, value")
+            .in("key", ["support_telegram", "support_channel", "support_whatsapp", "join_recommendation"]);
         if (error) return handleDatabaseError(res, error);
-        const settings = Object.fromEntries((data || []).map(r => [r.key, r.value]));
+        const s = Object.fromEntries((data || []).map(r => [r.key, r.value]));
         return success(res, {
-            settings: {
-                support_telegram: settings.support_telegram || "https://t.me/TE21HUSH",
-                support_telegram_label: "@TE21HUSH",
-                support_channel: settings.support_channel || "https://t.me/Lucky21_Wheel",
-                join_recommendation:
-                    settings.join_recommendation ||
-                    "Welcome! Join our Telegram channel and message customer service @TE21HUSH for help getting started."
+            links: {
+                telegram: s.support_telegram || "https://t.me/TE21HUSH",
+                channel: s.support_channel || "https://t.me/Lucky21_Wheel",
+                whatsapp: s.support_whatsapp || "",
+                channel_recommendation: s.join_recommendation ||
+                    "Join our official Telegram channel now! Announcements, rewards and market news are posted there first."
             }
         });
     } catch (error) {
-        return sendError(res, error, "Could not load settings.");
+        return sendError(res, error, "Could not load support links.");
     }
 });
 
@@ -897,53 +908,6 @@ app.get("/api/notifications", requireUser, async (req, res) => {
 });
 
 // ------------------------------------------------------------
-// DAILY CHECK-IN (flat bonus set by admins, once / 24h)
-// ------------------------------------------------------------
-
-const checkinLocks = new Set();
-
-app.get("/api/checkin-status", requireUser, async (req, res) => {
-    try {
-        const { data, error } = await supabase.from("transactions").select("created_at")
-            .eq("user_id", req.user.id).eq("type", "daily_checkin")
-            .order("created_at", { ascending: false }).limit(1);
-        if (error) return handleDatabaseError(res, error);
-        const last = data?.[0]?.created_at ? new Date(data[0].created_at).getTime() : 0;
-        return success(res, {
-            next_at: last ? last + DAY_MS : 0,
-            amount: await getCheckinCoins()
-        });
-    } catch (error) {
-        return sendError(res, error, "Could not load check-in status.");
-    }
-});
-
-app.post("/api/rewards/daily-checkin", requireUser, async (req, res) => {
-    if (checkinLocks.has(req.user.id)) return failure(res, "Please wait a moment.", 429);
-    checkinLocks.add(req.user.id);
-    try {
-        const amount = await getCheckinCoins();
-        if (amount <= 0) return failure(res, "Daily check-in is currently disabled.");
-
-        const { data, error } = await supabase.from("transactions").select("created_at")
-            .eq("user_id", req.user.id).eq("type", "daily_checkin")
-            .order("created_at", { ascending: false }).limit(1);
-        if (error) return handleDatabaseError(res, error);
-        const last = data?.[0]?.created_at ? new Date(data[0].created_at).getTime() : 0;
-        if (last && last + DAY_MS > Date.now()) {
-            return failure(res, "You already checked in. Come back after 24 hours.", 429);
-        }
-
-        const balance = await adjustWallet(req.user.id, amount, "daily_checkin", "Daily check-in practice coins");
-        return success(res, { balance, amount }, `You collected ${amount} practice coins.`);
-    } catch (error) {
-        return sendError(res, error, "Could not complete check-in.");
-    } finally {
-        checkinLocks.delete(req.user.id);
-    }
-});
-
-// ------------------------------------------------------------
 // PACKAGES
 // ------------------------------------------------------------
 
@@ -988,9 +952,12 @@ app.get("/api/packages", requireUser, async (req, res) => {
         const { data, error } = await supabase.from("packages").select("*")
             .eq("active", true).order("duration_days", { ascending: true });
         if (error) return handleDatabaseError(res, error);
+        const elig = await packageEligibility(req.user.id);
         return success(res, {
             packages: (data || []).filter(p => packageIsAvailable(p)).map(formatPackage),
-            notice: "Packages use virtual practice coins only. Nothing here can be bought with or exchanged for real money."
+            eligible: elig.ok,
+            eligibility: elig,
+            notice: "Packages use virtual practice coins only."
         });
     } catch (error) {
         return sendError(res, error, "Could not load packages.");
@@ -1148,6 +1115,13 @@ async function purchasePackageHandler(req, res) {
             return failure(res, "Package price is invalid.");
         }
 
+        // A package needs an approved deposit OR enough coins bought on the P2P market.
+        const elig = await packageEligibility(req.user.id);
+        if (!elig.ok) {
+            return failure(res,
+                `To activate a package, first deposit birr (approved by an administrator) or buy at least ${elig.minBuy} coins on the P2P Market. You have bought ${elig.bought} so far.`, 403);
+        }
+
         const { count: priorCount, error: countError } = await supabase.from("user_packages")
             .select("id", { count: "exact", head: true }).eq("user_id", req.user.id);
         if (countError) return handleDatabaseError(res, countError);
@@ -1217,6 +1191,7 @@ async function buildTeam(rootUserId) {
             members = data || [];
         }
 
+        // a member is ACTIVE only after buying at least one package
         let activeIds = new Set();
         if (members.length) {
             const { data: pk, error: pkError } = await supabase.from("user_packages")
@@ -1941,7 +1916,26 @@ app.get("/api/p2p/depth", requireUser, async (req, res) => {
         return sendError(res, error, "Could not load market depth.");
     }
 });
-
+// Recent completed trades (anonymous) for the dashboard price chart.
+app.get("/api/p2p/recent-trades", requireUser, async (req, res) => {
+    try {
+        const { data, error } = await supabase.from("p2p_trades")
+            .select("coins, birr, price_per_1000, created_at")
+            .eq("status", "completed")
+            .order("created_at", { ascending: false }).limit(60);
+        if (error) return handleDatabaseError(res, error);
+        return success(res, {
+            trades: (data || []).reverse().map(t => ({
+                price_per_1000: Number(t.price_per_1000),
+                coins: Number(t.coins),
+                birr: Number(t.birr),
+                created_at: t.created_at
+            }))
+        });
+    } catch (error) {
+        return sendError(res, error, "Could not load recent trades.");
+    }
+});
 // ============================================================
 // ADMIN PANEL API
 // ============================================================
@@ -2072,6 +2066,16 @@ app.get("/api/admin/users/:id", requireAdmin, async (req, res) => {
         for (const r of [wallet, inviter, invitees, packages, transactions]) {
             if (r.error) return handleDatabaseError(res, r.error);
         }
+
+        // invited users are ACTIVE only after buying a package
+        const invitedRows = invitees.data || [];
+        let boughtSet = new Set();
+        if (invitedRows.length) {
+            const pk = await supabase.from("user_packages").select("user_id").in("user_id", invitedRows.map(m => m.id));
+            if (pk.error) return handleDatabaseError(res, pk.error);
+            boughtSet = new Set((pk.data || []).map(r => r.user_id));
+        }
+
         const pkgRows = await attach(packages.data || [], { table: "packages", fk: "package_id", as: "packages", cols: "id, name" });
 
         return success(res, {
@@ -2081,7 +2085,7 @@ app.get("/api/admin/users/:id", requireAdmin, async (req, res) => {
                 birr_balance: Number(wallet.data?.birr_balance || 0)
             },
             invited_by: inviter.data || null,
-            invited_users: invitees.data || [],
+            invited_users: invitedRows.map(m => ({ ...m, active: boughtSet.has(m.id) })),
             team: levels,
             team_size: levels.reduce((s, l) => s + l.total, 0),
             packages: pkgRows,
@@ -2511,8 +2515,8 @@ app.post("/api/admin/notify", requireAdmin, async (req, res) => {
 // ---------------- settings ----------------
 
 const EDITABLE_SETTINGS = [
-    "support_telegram", "support_channel", "join_recommendation",
-    "starting_coins", "referral_rates"
+    "support_telegram", "support_channel", "support_whatsapp", "join_recommendation",
+    "starting_coins", "referral_rates", "min_p2p_buy"
 ];
 
 app.get("/api/admin/settings", requireAdmin, async (req, res) => {
@@ -2530,12 +2534,15 @@ app.put("/api/admin/settings", requireAdmin, async (req, res) => {
         if (!rows.length) return failure(res, "No supported settings supplied.");
 
         for (const row of rows) {
-            if (["support_telegram", "support_channel"].includes(row.key)) {
+            if (["support_telegram", "support_channel", "support_whatsapp"].includes(row.key)) {
                 const v = String(row.value || "");
                 if (v && !/^https:\/\//i.test(v)) return failure(res, "Links must start with https://");
             }
             if (row.key === "starting_coins" && !(Number(row.value) >= 0)) {
                 return failure(res, "Starting coins must be zero or greater.");
+            }
+            if (row.key === "min_p2p_buy" && !(Number(row.value) >= 0)) {
+                return failure(res, "Minimum P2P purchase must be zero or greater.");
             }
         }
         const { error } = await supabase.from("platform_settings").upsert(rows, { onConflict: "key" });
@@ -2670,13 +2677,12 @@ app.get("/api/admin/p2p", requireAdmin, async (req, res) => {
             .order("created_at", { ascending: false }).limit(300);
         if (status) tq = tq.eq("status", status);
 
-        const [tradesRes, doneRes, offersRes, settings, checkin] = await Promise.all([
+        const [tradesRes, doneRes, offersRes, settings] = await Promise.all([
             tq,
             supabase.from("p2p_trades").select("coins, birr, fee_coins").eq("status", "completed"),
             supabase.from("p2p_offers").select("*").eq("status", "open")
                 .order("created_at", { ascending: false }).limit(200),
-            getP2PSettings(),
-            getCheckinCoins()
+            getP2PSettings()
         ]);
         for (const r of [tradesRes, doneRes, offersRes]) {
             if (r.error) return handleDatabaseError(res, r.error);
@@ -2694,7 +2700,6 @@ app.get("/api/admin/p2p", requireAdmin, async (req, res) => {
             total_trades: done.length,
             open_offers: offers.length,
             settings,
-            daily_checkin_coins: checkin,
             offers,
             trades
         });
@@ -2709,19 +2714,16 @@ app.put("/api/admin/p2p/settings", requireAdmin, async (req, res) => {
         const refPrice = Number(req.body.refPrice);
         const minPrice = Number(req.body.minPrice);
         const maxPrice = Number(req.body.maxPrice);
-        const checkin = Number(req.body.checkin);
 
-        if (![fee, refPrice, minPrice, maxPrice, checkin].every(Number.isFinite)) {
+        if (![fee, refPrice, minPrice, maxPrice].every(Number.isFinite)) {
             return failure(res, "Enter valid numbers for all settings.");
         }
         if (fee < 0 || fee > 20) return failure(res, "Fee must be between 0 and 20 percent.");
         if (minPrice <= 0 || maxPrice <= minPrice) return failure(res, "Max price must be higher than min price.");
         if (refPrice < minPrice || refPrice > maxPrice) return failure(res, "Reference price must be between min and max.");
-        if (checkin < 0) return failure(res, "Check-in coins must be zero or greater.");
 
         await setSetting("p2p_settings", { fee, refPrice, minPrice, maxPrice });
-        await setSetting("daily_checkin_coins", checkin);
-        await logAudit("ADMIN_P2P_SETTINGS_UPDATED", { fee, refPrice, minPrice, maxPrice, checkin });
+        await logAudit("ADMIN_P2P_SETTINGS_UPDATED", { fee, refPrice, minPrice, maxPrice });
         return success(res, {}, "Market settings saved.");
     } catch (error) {
         return sendError(res, error, "Could not save market settings.");

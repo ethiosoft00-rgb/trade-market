@@ -19,6 +19,7 @@
     --red:#ff526b;
     --yellow:#ffc857;
     --blue:#399bff;
+    --purple:#b78cff;
     --text:#edf5fc;
     --muted:#8ca2b7;
     --shadow:0 12px 35px rgba(0,0,0,.25);
@@ -93,6 +94,7 @@ hr{border:0;border-top:1px solid var(--border);margin:18px 0}
 .form-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
 .notice{border:1px solid rgba(255,200,87,.25);background:rgba(255,200,87,.07);color:#f0d89f;padding:12px;border-radius:9px;font-size:11px;line-height:1.6}
+.danger-notice{border-color:rgba(255,82,107,.45);background:rgba(255,82,107,.08);color:#ffc0ca}
 .success-notice{border-color:rgba(0,216,144,.25);background:rgba(0,216,144,.07);color:#a8f5d5}
 .table-wrap,.table-responsive{width:100%;overflow-x:auto}
 table{width:100%;border-collapse:collapse;white-space:nowrap}
@@ -101,8 +103,8 @@ td{font-size:12px;padding:13px 12px;border-bottom:1px solid rgba(38,58,77,.6)}
 .status{display:inline-block;padding:5px 9px;border-radius:20px;font-size:10px;font-weight:800}
 .status-pending{background:rgba(255,200,87,.12);color:var(--yellow)}
 .status-approved,.status-completed,.status-active,.status-resolved,.status-closed{background:rgba(0,216,144,.12);color:var(--green)}
-.status-rejected,.status-cancelled,.status-banned,.status-suspended,.status-disabled{background:rgba(255,82,107,.12);color:var(--red)}
-.status-open,.status-inactive{background:rgba(57,155,255,.12);color:var(--blue)}
+.status-rejected,.status-cancelled,.status-banned,.status-suspended,.status-disabled,.status-inactive{background:rgba(255,82,107,.14);color:var(--red)}
+.status-open{background:rgba(57,155,255,.12);color:var(--blue)}
 
 /* ---------------- AUTH SCREEN ---------------- */
 .auth-screen{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:54px 20px 20px;background:radial-gradient(ellipse at 15% 20%,rgba(0,216,144,.14),transparent 42%),radial-gradient(ellipse at 90% 80%,rgba(57,155,255,.14),transparent 42%),var(--bg);position:relative;overflow:hidden}
@@ -127,25 +129,15 @@ td{font-size:12px;padding:13px 12px;border-bottom:1px solid rgba(38,58,77,.6)}
 .auth-message{margin-bottom:12px;font-size:12px;line-height:1.5}
 .auth-message.error{color:#ffb0bd;background:rgba(255,82,107,.08);border:1px solid rgba(255,82,107,.25);padding:10px 12px;border-radius:9px}
 .auth-message.success{color:#a8f5d5;background:rgba(0,216,144,.08);border:1px solid rgba(0,216,144,.25);padding:10px 12px;border-radius:9px}
-.auth-support{margin-top:16px;padding:12px;border:1px dashed rgba(0,216,144,.4);border-radius:10px;font-size:11px;line-height:1.7;color:#a8f5d5;background:rgba(0,216,144,.05);text-align:center}
-.auth-support a{font-weight:800}
 
-.market-hero{background:linear-gradient(115deg,#102a31,#102034 65%,#142c42);border:1px solid #245346;border-radius:17px;padding:23px;margin-bottom:18px;position:relative;overflow:hidden}
-.market-hero h2{font-size:22px;margin-bottom:8px}
-.market-hero p{color:#a7c2d2;font-size:12px}
-.market-hero .btn{margin-top:17px}
 .chart-panel{min-height:310px}
 .chart-header{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
-.chart-price{font-size:25px;font-weight:850;margin-top:12px}
-.chart-canvas{width:100%;height:220px;display:block;margin-top:12px}
-.chart-controls{display:flex;gap:5px}
-.chart-controls button{background:#1a2b3b;border:1px solid var(--border);color:var(--muted);border-radius:6px;padding:6px 9px;font-size:10px}
-.chart-controls button.active{color:var(--green);border-color:var(--green)}
-.market-pair{display:flex;justify-content:space-between;gap:12px;padding:13px 0;border-bottom:1px solid var(--border)}
-.market-pair:last-child{border:0}
-.pair-name{font-size:12px;font-weight:800}
-.pair-sub{color:var(--muted);font-size:10px;margin-top:4px}
-.pair-price{text-align:right;font-size:12px;font-weight:800}
+.chart-price{font-size:25px;font-weight:850}
+.chart-canvas{width:100%;height:240px;display:block;margin-top:12px}
+.price-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:4px}
+.wave-stats{font-size:11px;color:var(--muted);margin-bottom:8px;display:flex;gap:14px;flex-wrap:wrap}
+.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:11px;color:var(--muted);margin-top:10px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
 .package-card{border:1px solid var(--border);background:linear-gradient(145deg,#142536,#0d1a27);border-radius:14px;padding:18px;position:relative;overflow:hidden}
 .package-card h3{font-size:15px;margin-bottom:7px}
 .package-duration{font-size:11px;color:var(--muted)}
@@ -177,6 +169,20 @@ td{font-size:12px;padding:13px 12px;border-bottom:1px solid rgba(38,58,77,.6)}
 .level-tabs button{background:#1a2b3b;border:1px solid var(--border);color:var(--muted);border-radius:8px;padding:8px 14px;font-size:11px;font-weight:800}
 .level-tabs button.active{color:var(--green);border-color:var(--green)}
 .bottom-nav{display:none}
+
+/* support links (after login) */
+.support-icon{width:19px;height:19px;flex:0 0 19px;fill:currentColor}
+a.nav-button{text-decoration:none}
+a.support-link.telegram{color:#5ac0f5}
+a.support-link.whatsapp{color:#4ade80}
+a.support-link.channel{color:#5ac0f5;font-weight:800}
+a.support-link:hover{background:var(--panel2)}
+.channel-hot{border:1px solid rgba(255,200,87,.55);background:linear-gradient(120deg,rgba(255,200,87,.14),rgba(0,216,144,.10));border-radius:14px;padding:16px 18px;margin-bottom:12px;box-shadow:0 0 28px rgba(255,200,87,.08)}
+.channel-hot .badge{display:inline-block;background:var(--yellow);color:#201600;font-size:10px;font-weight:900;letter-spacing:1px;padding:4px 10px;border-radius:20px;margin-bottom:9px}
+.channel-hot .rec{font-size:14px;font-weight:900;line-height:1.6;color:#fff3cf;text-shadow:0 0 14px rgba(255,200,87,.25)}
+.support-row{display:flex;flex-wrap:wrap;gap:9px;margin-top:12px}
+.support-row a.btn{display:inline-flex;align-items:center;gap:8px;text-decoration:none}
+.support-row svg{width:16px;height:16px;fill:currentColor}
 
 /* wallet / market extras */
 .wave-canvas{width:100%;height:260px;display:block}
@@ -253,7 +259,7 @@ td{font-size:12px;padding:13px 12px;border-bottom:1px solid rgba(38,58,77,.6)}
     .bottom-nav button.active{color:var(--green)}
     .bottom-nav span{font-size:17px}
     .chart-panel{min-height:270px}
-    .chart-canvas{height:180px}
+    .chart-canvas{height:200px}
     .auth-card{padding:22px}
 }
 @media(max-width:390px){
@@ -273,14 +279,12 @@ td{font-size:12px;padding:13px 12px;border-bottom:1px solid rgba(38,58,77,.6)}
 
     <div class="ticker" aria-hidden="true">
         <div class="ticker-track">
-            <span><b>EUR/USD</b> 1.0800 <span class="up">▲ 0.12%</span></span>
-            <span><b>GBP/USD</b> 1.2700 <span class="down">▼ 0.08%</span></span>
-            <span><b>USD/JPY</b> 150.00 <span class="up">▲ 0.21%</span></span>
-            <span><b>GOLD</b> 2,650.00 <span class="up">▲ 0.35%</span></span>
-            <span><b>BTC/USD</b> 64,200 <span class="down">▼ 0.40%</span></span>
-            <span><b>OIL</b> 78.40 <span class="up">▲ 0.18%</span></span>
-            <span><b>EUR/USD</b> 1.0800 <span class="up">▲ 0.12%</span></span>
-            <span><b>GBP/USD</b> 1.2700 <span class="down">▼ 0.08%</span></span>
+            <span><b>COINS</b> 1000 = 100 ETB</span>
+            <span><b>CURRENCY</b> Ethiopian Birr (ETB) only</span>
+            <span><b>P2P</b> Buy &amp; sell coins with other users</span>
+            <span><b>PACKAGES</b> Collect daily coins once every 24 hours</span>
+            <span><b>COINS</b> 1000 = 100 ETB</span>
+            <span><b>CURRENCY</b> Ethiopian Birr (ETB) only</span>
             <span class="muted">Practice market · virtual coins only</span>
         </div>
     </div>
@@ -288,7 +292,7 @@ td{font-size:12px;padding:13px 12px;border-bottom:1px solid rgba(38,58,77,.6)}
     <div class="auth-card">
         <div class="auth-brand">
             <div class="brand"><div class="brand-icon">↗</div>TRADE <span>MARKET</span></div>
-            <p>Practice trading with virtual coins</p>
+            <p>Practice trading with virtual coins · Ethiopian birr</p>
         </div>
 
         <div class="auth-tabs">
@@ -322,15 +326,6 @@ td{font-size:12px;padding:13px 12px;border-bottom:1px solid rgba(38,58,77,.6)}
             <button class="btn btn-primary btn-block" type="submit">CREATE ACCOUNT</button>
         </form>
 
-        <div class="auth-support">
-            <div id="authJoinText">Join our Telegram channel and message customer service for help getting started.</div>
-            <div style="margin-top:6px">
-                Customer service: <a id="authSupportLink" href="https://t.me/TE21HUSH" target="_blank" rel="noopener">@TE21HUSH</a>
-                &nbsp;|&nbsp;
-                <a id="authChannelLink" href="https://t.me/Lucky21_Wheel" target="_blank" rel="noopener">Join the channel</a>
-            </div>
-        </div>
-
         <div class="auth-footer">Practice coins have no cash value. Never share your password.</div>
     </div>
 </section>
@@ -346,6 +341,7 @@ td{font-size:12px;padding:13px 12px;border-bottom:1px solid rgba(38,58,77,.6)}
         </div>
         <div class="topbar-right">
             <div class="connection"><span class="connection-dot"></span> PRACTICE MODE</div>
+            <span id="topMember" class="status status-pending">…</span>
             <div class="user-chip"><span id="topUserPhone">Account</span></div>
             <button class="btn btn-secondary" type="button" onclick="logout()">Logout</button>
         </div>
@@ -357,7 +353,6 @@ td{font-size:12px;padding:13px 12px;border-bottom:1px solid rgba(38,58,77,.6)}
             <div class="sidebar-label">MAIN MENU</div>
             <button class="nav-button active" data-page="dashboard" onclick="navigate('dashboard')"><span class="nav-icon">◫</span> Dashboard</button>
             <button class="nav-button" data-page="p2p" onclick="navigate('p2p')"><span class="nav-icon">⇄</span> P2P Market</button>
-            <button class="nav-button" data-page="market" onclick="navigate('market')"><span class="nav-icon">⌁</span> Price Chart</button>
             <button class="nav-button" data-page="packages" onclick="navigate('packages')"><span class="nav-icon">▦</span> Packages</button>
 
             <div class="sidebar-label">COINS &amp; MONEY</div>
@@ -370,6 +365,20 @@ td{font-size:12px;padding:13px 12px;border-bottom:1px solid rgba(38,58,77,.6)}
             <button class="nav-button" data-page="rewards" onclick="navigate('rewards')"><span class="nav-icon">★</span> Rewards</button>
             <button class="nav-button" data-page="notifications" onclick="navigate('notifications')"><span class="nav-icon">🔔</span> Notifications</button>
             <button class="nav-button" data-page="profile" onclick="navigate('profile')"><span class="nav-icon">◎</span> Profile</button>
+
+            <div class="sidebar-label">SUPPORT</div>
+            <a id="navService" class="nav-button support-link telegram hidden" href="#" target="_blank" rel="noopener">
+                <svg class="support-icon" viewBox="0 0 24 24"><path d="M21.5 3.2L2.9 10.4c-1.3.5-1.3 1.2-.2 1.5l4.8 1.5 1.8 5.6c.2.6.4.8.9.8.4 0 .6-.2.9-.5l2.3-2.2 4.8 3.5c.9.5 1.5.2 1.7-.8L22.9 4.7c.3-1.2-.4-1.8-1.4-1.5zM8.5 13.2l10-6.3c.5-.3.9-.1.5.2l-8.2 7.4-.3 3.4-1.9-4.7z"/></svg>
+                Customer Service
+            </a>
+            <a id="navWhatsapp" class="nav-button support-link whatsapp hidden" href="#" target="_blank" rel="noopener">
+                <svg class="support-icon" viewBox="0 0 24 24"><path d="M12 2a10 10 0 00-8.6 15l-1.4 5 5.2-1.4A10 10 0 1012 2zm5.2 14.1c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .2-3.3-.7-2.8-1.2-4.6-4-4.7-4.2-.1-.2-1.1-1.5-1.1-2.8s.7-2 1-2.3c.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.9 2.1c.1.2.1.4 0 .5l-.4.6c-.1.2-.3.3-.1.6.2.3.8 1.3 1.7 2.1 1.2 1 2.1 1.3 2.4 1.5.3.1.5.1.6-.1l.9-1.1c.2-.2.4-.2.6-.1l2 1c.3.1.5.2.5.3.1.2.1.7-.1 1.2z"/></svg>
+                WhatsApp Customer Service
+            </a>
+            <a id="navChannel" class="nav-button support-link channel hidden" href="#" target="_blank" rel="noopener">
+                <svg class="support-icon" viewBox="0 0 24 24"><path d="M21.5 3.2L2.9 10.4c-1.3.5-1.3 1.2-.2 1.5l4.8 1.5 1.8 5.6c.2.6.4.8.9.8.4 0 .6-.2.9-.5l2.3-2.2 4.8 3.5c.9.5 1.5.2 1.7-.8L22.9 4.7c.3-1.2-.4-1.8-1.4-1.5zM8.5 13.2l10-6.3c.5-.3.9-.1.5.2l-8.2 7.4-.3 3.4-1.9-4.7z"/></svg>
+                Channel
+            </a>
 
             <div class="sidebar-bottom">
                 <button class="nav-button" onclick="logout()"><span class="nav-icon">⇥</span> Sign out</button>
@@ -385,16 +394,37 @@ td{font-size:12px;padding:13px 12px;border-bottom:1px solid rgba(38,58,77,.6)}
                     <div class="small muted" id="dashboardDate"></div>
                 </div>
 
+                <!-- membership notice (red until the user buys a package) -->
+                <div id="dashMemberNotice" style="margin-bottom:14px"></div>
+
+                <!-- Channel: highly recommended (bold, decorated) -->
+                <div id="dashChannelBox" class="channel-hot hidden">
+                    <span class="badge">🔥 HIGHLY RECOMMENDED</span>
+                    <div class="rec" id="dashChannelText">Join our official Telegram channel now!</div>
+                    <div class="support-row">
+                        <a id="dashChannel" class="btn btn-primary" href="#" target="_blank" rel="noopener">
+                            <svg viewBox="0 0 24 24"><path d="M21.5 3.2L2.9 10.4c-1.3.5-1.3 1.2-.2 1.5l4.8 1.5 1.8 5.6c.2.6.4.8.9.8.4 0 .6-.2.9-.5l2.3-2.2 4.8 3.5c.9.5 1.5.2 1.7-.8L22.9 4.7c.3-1.2-.4-1.8-1.4-1.5zM8.5 13.2l10-6.3c.5-.3.9-.1.5.2l-8.2 7.4-.3 3.4-1.9-4.7z"/></svg>
+                            Join the Channel
+                        </a>
+                    </div>
+                </div>
+
+                <!-- Customer service: plain, no recommendation text -->
                 <div class="admin-banner" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
                     <div>
-                        <strong>Join our Community!</strong>
-                        <p class="small muted" style="margin-top:4px">
-                            Customer service: <a id="supportTelegramLink" href="https://t.me/TE21HUSH" target="_blank" rel="noopener">@TE21HUSH</a>
-                            | Channel: <a id="supportChannelLink" href="https://t.me/Lucky21_Wheel" target="_blank" rel="noopener">Telegram Channel</a>
-                        </p>
-                        <p class="small green" id="dashJoinText" style="margin-top:6px"></p>
+                        <strong>Customer Service</strong>
+                        <div class="support-row" style="margin-top:8px">
+                            <a id="dashService" class="btn btn-secondary hidden" href="#" target="_blank" rel="noopener">
+                                <svg viewBox="0 0 24 24"><path d="M21.5 3.2L2.9 10.4c-1.3.5-1.3 1.2-.2 1.5l4.8 1.5 1.8 5.6c.2.6.4.8.9.8.4 0 .6-.2.9-.5l2.3-2.2 4.8 3.5c.9.5 1.5.2 1.7-.8L22.9 4.7c.3-1.2-.4-1.8-1.4-1.5zM8.5 13.2l10-6.3c.5-.3.9-.1.5.2l-8.2 7.4-.3 3.4-1.9-4.7z"/></svg>
+                                Telegram
+                            </a>
+                            <a id="dashWhatsapp" class="btn btn-secondary hidden" href="#" target="_blank" rel="noopener">
+                                <svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 00-8.6 15l-1.4 5 5.2-1.4A10 10 0 1012 2zm5.2 14.1c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .2-3.3-.7-2.8-1.2-4.6-4-4.7-4.2-.1-.2-1.1-1.5-1.1-2.8s.7-2 1-2.3c.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.9 2.1c.1.2.1.4 0 .5l-.4.6c-.1.2-.3.3-.1.6.2.3.8 1.3 1.7 2.1 1.2 1 2.1 1.3 2.4 1.5.3.1.5.1.6-.1l.9-1.1c.2-.2.4-.2.6-.1l2 1c.3.1.5.2.5.3.1.2.1.7-.1 1.2z"/></svg>
+                                WhatsApp
+                            </a>
+                        </div>
                     </div>
-                    <div class="small yellow">Price coins · 1000 coins = <span class="rateText">100</span> birr</div>
+                    <div class="small yellow">Price · 1000 coins = <span class="rateText">100</span> birr</div>
                 </div>
 
                 <div class="collect-box" style="margin-bottom:18px"></div>
@@ -406,24 +436,48 @@ td{font-size:12px;padding:13px 12px;border-bottom:1px solid rgba(38,58,77,.6)}
                     <div class="stat-card"><div class="stat-label">DIRECT REFERRALS</div><div class="stat-value" id="dashReferrals">0</div><div class="stat-change">A-level invites</div></div>
                 </div>
 
+                <!-- REAL MARKET: price chart + live trade wave -->
                 <div class="grid grid-2" style="margin-bottom:18px">
                     <div class="panel chart-panel">
-                        <div class="panel-title"><h3>Market Movement</h3></div>
-                        <div class="chart-price" id="dashboardMarketPrice">1,000.00</div>
-                        <div class="small green">Illustrative market visualization</div>
-                        <canvas id="dashboardChart" class="chart-canvas"></canvas>
+                        <div class="panel-title"><h3>Price Chart (birr per 1000 coins)</h3><small>Real completed trades</small></div>
+                        <div class="price-head">
+                            <div class="chart-price" id="dashboardMarketPrice">—</div>
+                            <div class="small" id="dashPriceChange"></div>
+                        </div>
+                        <div class="small muted" id="dashPriceNote">Loading market...</div>
+                        <canvas id="dashPriceChart" class="chart-canvas"></canvas>
+                        <div class="legend">
+                            <span><i style="background:#399bff"></i>Trade price</span>
+                            <span><i style="background:#00d890"></i>Up / best buy</span>
+                            <span><i style="background:#ff526b"></i>Down / best sell</span>
+                            <span><i style="background:#ffc857"></i>Reference price</span>
+                        </div>
                     </div>
-                    <div class="panel">
-                        <div class="panel-title"><h3>Quick Actions</h3></div>
-                        <div class="grid grid-2">
-                            <button class="btn btn-primary" onclick="navigate('p2p')">P2P Market</button>
-                            <button class="btn btn-secondary" onclick="navigate('wallet')">Wallet</button>
-                            <button class="btn btn-secondary" onclick="navigate('packages')">Packages</button>
-                            <button class="btn btn-secondary" onclick="navigate('referrals')">My Team</button>
+
+                    <div class="panel chart-panel">
+                        <div class="panel-title"><h3>Live Trade Wave</h3><small>Updates every second from real offers and trades</small></div>
+                        <div class="wave-stats" id="dashWaveStats">Loading...</div>
+                        <canvas id="dashWave" class="wave-canvas"></canvas>
+                        <div class="legend">
+                            <span><i style="background:#00d890"></i>Buy posts</span>
+                            <span><i style="background:#ff526b"></i>Sell posts</span>
+                            <span><i style="background:#399bff"></i>Completed trades</span>
+                            <span><i style="background:#ffc857"></i>Reference price</span>
+                            <span><i style="background:#b78cff"></i>My offers</span>
                         </div>
-                        <div class="notice" style="margin-top:18px">
-                            Coins cannot be withdrawn directly. Exchange coins to birr in your Wallet (or sell them on the P2P Market), then withdraw birr.
-                        </div>
+                    </div>
+                </div>
+
+                <div class="panel" style="margin-bottom:18px">
+                    <div class="panel-title"><h3>Quick Actions</h3></div>
+                    <div class="grid grid-4">
+                        <button class="btn btn-primary" onclick="navigate('p2p')">P2P Market</button>
+                        <button class="btn btn-secondary" onclick="navigate('wallet')">Wallet</button>
+                        <button class="btn btn-secondary" onclick="navigate('packages')">Packages</button>
+                        <button class="btn btn-secondary" onclick="navigate('referrals')">My Team</button>
+                    </div>
+                    <div class="notice" style="margin-top:18px">
+                        Coins cannot be withdrawn directly. Exchange coins to birr in your Wallet (or sell them on the P2P Market), then withdraw birr.
                     </div>
                 </div>
 
@@ -505,45 +559,11 @@ td{font-size:12px;padding:13px 12px;border-bottom:1px solid rgba(38,58,77,.6)}
                 </div>
             </section>
 
-            <!-- PRICE CHART -->
-            <section id="page-market" class="page">
-                <div class="page-heading"><div><h1>Price Chart</h1><p>Market-style visualization and price movement</p></div></div>
-
-                <div class="grid grid-3" style="margin-bottom:18px">
-                    <div class="stat-card"><div class="stat-label">DEMO MARKET PRICE</div><div class="stat-value green" id="marketMainPrice">1,000.00</div><div class="stat-change">Simulation only</div></div>
-                    <div class="stat-card"><div class="stat-label">MARKET STATUS</div><div class="stat-value" style="font-size:18px">DEMO</div><div class="stat-change">Not a live exchange</div></div>
-                    <div class="stat-card"><div class="stat-label">CURRENCY</div><div class="stat-value">COINS</div><div class="stat-change">Virtual practice coins</div></div>
-                </div>
-
-                <div class="panel" style="margin-bottom:18px">
-                    <div class="chart-header">
-                        <div><h3>Price Chart</h3><div class="chart-price" id="marketChartPrice">1,000.00</div></div>
-                        <div class="chart-controls">
-                            <button class="active" onclick="setChartPeriod('1M',this)">1M</button>
-                            <button onclick="setChartPeriod('5M',this)">5M</button>
-                            <button onclick="setChartPeriod('1H',this)">1H</button>
-                            <button onclick="setChartPeriod('1D',this)">1D</button>
-                        </div>
-                    </div>
-                    <canvas id="marketChart" class="chart-canvas" style="height:280px"></canvas>
-                    <div class="notice">it is place of exchange each others.</div>
-                </div>
-
-                <div class="panel">
-                    <div class="panel-title"><h3>Market Watch</h3></div>
-                    <div id="marketWatch">
-                        <div class="market-pair"><div><div class="pair-name">EUR / USD</div><div class="pair-sub">Euro / US Dollar</div></div><div><div class="pair-price">1.0800</div><div class="small green">+0.12%</div></div></div>
-                        <div class="market-pair"><div><div class="pair-name">GBP / USD</div><div class="pair-sub">British Pound / US Dollar</div></div><div><div class="pair-price">1.2700</div><div class="small red">-0.08%</div></div></div>
-                        <div class="market-pair"><div><div class="pair-name">USD / JPY</div><div class="pair-sub">US Dollar / Japanese Yen</div></div><div><div class="pair-price">150.00</div><div class="small green">+0.21%</div></div></div>
-                        <div class="market-pair"><div><div class="pair-name">GOLD / USD</div><div class="pair-sub">Gold / US Dollar</div></div><div><div class="pair-price">2,650.00</div><div class="small green">+0.35%</div></div></div>
-                    </div>
-                </div>
-            </section>
-
             <!-- PACKAGES -->
             <section id="page-packages" class="page">
                 <div class="page-heading"><div><h1>Packages</h1><p>Packages scheduled by the platform, bought with practice coins</p></div></div>
-                <div class="notice" style="margin-bottom:18px">Packages use virtual practice coins. Displayed rates are practice , with  real returns please understande details.</div>
+                <div id="pkgEligibility" style="margin-bottom:14px"></div>
+                <div class="notice" style="margin-bottom:18px">Packages use virtual practice coins. Displayed rates are for practice  and a Each package pays its own daily amount, collectable once every 24 hours.</div>
                 <div class="grid grid-3" id="packageGrid"><div class="empty-state">Loading packages...</div></div>
             </section>
 
@@ -574,11 +594,6 @@ td{font-size:12px;padding:13px 12px;border-bottom:1px solid rgba(38,58,77,.6)}
                 </div>
 
                 <div class="collect-box" style="margin-bottom:18px"></div>
-
-                <div class="panel" style="margin-bottom:18px">
-                    <div class="panel-title"><h3>Daily check-in</h3><small>Practice coins · once every 24 hours</small></div>
-                    <button class="btn btn-primary" id="checkinBtn">Collect daily coins</button>
-                </div>
 
                 <div class="grid grid-3" style="margin-bottom:18px">
                     <!-- EXCHANGE -->
@@ -644,7 +659,7 @@ td{font-size:12px;padding:13px 12px;border-bottom:1px solid rgba(38,58,77,.6)}
 
             <!-- TRANSACTIONS -->
             <section id="page-transactions" class="page">
-                <div class="page-heading"><div><h1>Transactions</h1><p>Your coin and birr history</p></div></div>
+                <div class="page-heading"><div><h1>Transactions</h1><p>Your coin and Ethiopian birr history</p></div></div>
                 <div class="panel">
                     <div class="table-wrap">
                         <table>
@@ -657,7 +672,7 @@ td{font-size:12px;padding:13px 12px;border-bottom:1px solid rgba(38,58,77,.6)}
 
             <!-- MY PACKAGES -->
             <section id="page-orders" class="page">
-                <div class="page-heading"><div><h1>My Packages</h1><p>Packages you have activated</p></div></div>
+                <div class="page-heading"><div><h1>My Packages</h1><p>Packages you have activated · each pays its own daily amount, once every 24 hours</p></div></div>
                 <div class="collect-box" style="margin-bottom:18px"></div>
                 <div class="panel">
                     <div class="table-wrap">
@@ -676,7 +691,7 @@ td{font-size:12px;padding:13px 12px;border-bottom:1px solid rgba(38,58,77,.6)}
                 <div class="grid grid-3" style="margin-bottom:18px">
                     <div class="stat-card"><div class="stat-label">TOTAL TEAM</div><div class="stat-value" id="refTotalTeam">0</div></div>
                     <div class="stat-card"><div class="stat-label">ACTIVE MEMBERS</div><div class="stat-value green" id="refActive">0</div></div>
-                    <div class="stat-card"><div class="stat-label">INACTIVE MEMBERS</div><div class="stat-value yellow" id="refInactive">0</div></div>
+                    <div class="stat-card"><div class="stat-label">INACTIVE MEMBERS</div><div class="stat-value red" id="refInactive">0</div></div>
                 </div>
 
                 <div class="panel" style="margin-bottom:18px">
@@ -696,7 +711,7 @@ td{font-size:12px;padding:13px 12px;border-bottom:1px solid rgba(38,58,77,.6)}
                 </div>
 
                 <div class="panel" style="margin-bottom:18px">
-                    <div class="panel-title"><h3>Team Members</h3><small>Active = has activated a package</small></div>
+                    <div class="panel-title"><h3>Team Members</h3><small>Active = has bought a package · Inactive (red) = no package yet</small></div>
                     <div class="level-tabs" id="referralLevelTabs"></div>
                     <div id="referralLevels"><div class="empty-state">Loading team...</div></div>
                 </div>
@@ -779,7 +794,7 @@ td{font-size:12px;padding:13px 12px;border-bottom:1px solid rgba(38,58,77,.6)}
                         <div>
                             <h3 id="profileName">User</h3>
                             <div class="small muted" id="profilePhone">Phone number</div>
-                            <div class="small green" id="profileStatus">Account status</div>
+                            <div class="small red" id="profileStatus">…</div>
                         </div>
                     </div>
                     <div class="grid grid-2">
@@ -823,7 +838,7 @@ td{font-size:12px;padding:13px 12px;border-bottom:1px solid rgba(38,58,77,.6)}
             <button class="nav-link active" onclick="showAdminPage('overview',this)"><span>▦</span> Overview</button>
             <button class="nav-link" onclick="showAdminPage('users',this)"><span>♙</span> Users</button>
             <button class="nav-link" onclick="showAdminPage('market',this)"><span>⇄</span> P2P Market</button>
-            <button class="nav-link" onclick="showAdminPage('finance',this)"><span>$</span> Deposits &amp; Withdrawals</button>
+            <button class="nav-link" onclick="showAdminPage('finance',this)"><span>Br</span> Deposits &amp; Withdrawals</button>
             <button class="nav-link" onclick="showAdminPage('packages',this)"><span>▣</span> Packages</button>
             <button class="nav-link" onclick="showAdminPage('purchases',this)"><span>🛒</span> Purchases</button>
             <button class="nav-link" onclick="showAdminPage('referrals',this)"><span>♧</span> Referrals</button>
@@ -861,7 +876,7 @@ td{font-size:12px;padding:13px 12px;border-bottom:1px solid rgba(38,58,77,.6)}
                     <div class="stat-card"><div class="stat-icon">♙</div><div><p>Total Users</p><h2 id="adminTotalUsers">0</h2></div></div>
                     <div class="stat-card"><div class="stat-icon">▣</div><div><p>Packages Bought</p><h2 id="adminTotalPackages">0</h2></div></div>
                     <div class="stat-card"><div class="stat-icon">◎</div><div><p>Coins in Circulation</p><h2 id="adminCoins">0</h2></div></div>
-                    <div class="stat-card"><div class="stat-icon">$</div><div><p>Birr Held by Users</p><h2 id="adminBirr">0</h2></div></div>
+                    <div class="stat-card"><div class="stat-icon" style="font-size:14px;font-weight:900">Br</div><div><p>Birr Held by Users</p><h2 id="adminBirr">0</h2></div></div>
                     <div class="stat-card"><div class="stat-icon">⬇</div><div><p>Pending Deposits</p><h2 id="adminPendingDeposits">0</h2></div></div>
                     <div class="stat-card"><div class="stat-icon">⬆</div><div><p>Pending Withdrawals</p><h2 id="adminPendingWithdrawals">0</h2></div></div>
                     <div class="stat-card"><div class="stat-icon">★</div><div><p>Pending Reward Requests</p><h2 id="adminPendingRewards">0</h2></div></div>
@@ -872,8 +887,8 @@ td{font-size:12px;padding:13px 12px;border-bottom:1px solid rgba(38,58,77,.6)}
                     <div class="card-heading"><h3>Recent Users</h3><button class="btn btn-outline" onclick="showAdminPage('users')">View All</button></div>
                     <div class="table-responsive">
                         <table>
-                            <thead><tr><th>Name</th><th>Phone</th><th>Status</th><th>Joined</th></tr></thead>
-                            <tbody id="adminRecentUsers"><tr><td colspan="4">Loading users...</td></tr></tbody>
+                            <thead><tr><th>Name</th><th>Phone</th><th>Membership</th><th>Account</th><th>Joined</th></tr></thead>
+                            <tbody id="adminRecentUsers"><tr><td colspan="5">Loading users...</td></tr></tbody>
                         </table>
                     </div>
                 </div>
@@ -881,7 +896,7 @@ td{font-size:12px;padding:13px 12px;border-bottom:1px solid rgba(38,58,77,.6)}
 
             <!-- USERS -->
             <section id="admin-page-users" class="admin-page hidden">
-                <div class="page-heading"><div><h1>Manage Users</h1><p>Search users, see teams, ban or restore, reset passwords, adjust coins or birr.</p></div></div>
+                <div class="page-heading"><div><h1>Manage Users</h1><p>Search users, see who is active (bought a package) or inactive, see teams, ban or restore, reset passwords, adjust coins or birr.</p></div></div>
                 <div class="content-card">
                     <div class="card-heading">
                         <h3>All Users</h3>
@@ -889,8 +904,8 @@ td{font-size:12px;padding:13px 12px;border-bottom:1px solid rgba(38,58,77,.6)}
                     </div>
                     <div class="table-responsive">
                         <table>
-                            <thead><tr><th>User</th><th>Phone</th><th>Coins</th><th>Birr</th><th>Team</th><th>Invited by</th><th>Status</th><th>Joined</th><th>Actions</th></tr></thead>
-                            <tbody id="adminUsersTable"><tr><td colspan="9">Loading users...</td></tr></tbody>
+                            <thead><tr><th>User</th><th>Phone</th><th>Coins</th><th>Birr</th><th>Team</th><th>Invited by</th><th>Membership</th><th>Account</th><th>Joined</th><th>Actions</th></tr></thead>
+                            <tbody id="adminUsersTable"><tr><td colspan="10">Loading users...</td></tr></tbody>
                         </table>
                     </div>
                 </div>
@@ -918,7 +933,6 @@ td{font-size:12px;padding:13px 12px;border-bottom:1px solid rgba(38,58,77,.6)}
                         <div class="form-group"><label>Reference price (birr per 1000 coins)</label><input type="number" id="amRef" step="0.01"></div>
                         <div class="form-group"><label>Minimum price</label><input type="number" id="amMin" step="0.01"></div>
                         <div class="form-group"><label>Maximum price</label><input type="number" id="amMax" step="0.01"></div>
-                        <div class="form-group"><label>Daily check-in (coins)</label><input type="number" id="amCheckin" min="0" step="0.01"></div>
                     </div>
                     <button class="btn btn-primary" onclick="saveMarketSettings()">Save market settings</button>
                 </div>
@@ -1138,23 +1152,31 @@ td{font-size:12px;padding:13px 12px;border-bottom:1px solid rgba(38,58,77,.6)}
 
             <!-- SETTINGS -->
             <section id="admin-page-settings" class="admin-page hidden">
-                <div class="page-heading"><div><h1>Platform Settings</h1><p>Customer service, channel, welcome message and starting coins.</p></div></div>
+                <div class="page-heading"><div><h1>Platform Settings</h1><p>Customer service, channel, WhatsApp, channel recommendation, starting coins and package rules.</p></div></div>
 
                 <div class="content-card">
-                    <h3>Customer Service &amp; Community</h3>
+                    <h3>Customer Service &amp; Community (shown to users after login)</h3>
                     <div class="form-grid">
-                        <div class="form-group"><label>Customer service link</label><input type="text" id="adminSupportTelegram" placeholder="https://t.me/TE21HUSH"></div>
-                        <div class="form-group"><label>Channel link</label><input type="text" id="adminSupportChannel" placeholder="https://t.me/Lucky21_Wheel"></div>
+                        <div class="form-group"><label>Telegram customer service link</label><input type="text" id="adminSupportTelegram" placeholder="https://t.me/TE21HUSH"></div>
+                        <div class="form-group"><label>WhatsApp customer service link</label><input type="text" id="adminSupportWhatsapp" placeholder="https://wa.me/2519XXXXXXXX"></div>
+                        <div class="form-group"><label>Telegram channel link</label><input type="text" id="adminSupportChannel" placeholder="https://t.me/Lucky21_Wheel"></div>
                     </div>
                     <div class="form-group">
-                        <label>Join recommendation shown to new members</label>
-                        <textarea id="adminJoinText" rows="3" placeholder="Welcome! Join our channel and message customer service..."></textarea>
+                        <label>Channel recommendation (shown to users in bold, highlighted)</label>
+                        <textarea id="adminJoinText" rows="3" placeholder="Join our official Telegram channel now! ..."></textarea>
                     </div>
+                    <p class="small muted" style="margin-bottom:12px">Links must start with https://. Leave the WhatsApp link empty to hide it.</p>
                     <hr>
-                    <h3>Practice Coins</h3>
-                    <div class="form-group" style="max-width:300px">
-                        <label>Starting coins for new users</label>
-                        <input type="number" id="adminStartingCoins" min="0" value="1000">
+                    <h3>Practice Coins &amp; Packages</h3>
+                    <div class="form-grid">
+                        <div class="form-group">
+                            <label>Starting coins for new users</label>
+                            <input type="number" id="adminStartingCoins" min="0" value="1000">
+                        </div>
+                        <div class="form-group">
+                            <label>Minimum coins to buy on P2P (for users without an approved deposit)</label>
+                            <input type="number" id="adminMinP2PBuy" min="0" value="2000">
+                        </div>
                     </div>
                     <button class="btn btn-primary" onclick="savePlatformSettings()">Save Settings</button>
                 </div>
@@ -1272,8 +1294,9 @@ td{font-size:12px;padding:13px 12px;border-bottom:1px solid rgba(38,58,77,.6)}
 <script>
 /* ==========================================
    TRADE MARKET - FRONTEND JAVASCRIPT
-   Practice coins only. Admins log in through the same
-   login form and are sent to the Admin Panel automatically.
+   Practice coins only. Ethiopian birr (ETB) only.
+   Admins log in through the same login form and are
+   sent to the Admin Panel automatically.
 ========================================== */
 
 const API_BASE = "";
@@ -1296,6 +1319,16 @@ let p2pSide = "sell";
 let p2pDepth = { buys: [], sells: [] };
 let p2pDepthTimer = null;
 let p2pListTimer = null;
+let collecting = false;
+
+/* membership: ACTIVE only after the user has bought a package (null = not loaded yet) */
+let isMember = null;
+
+/* live market data used by the dashboard price chart + wave */
+let marketTrades = [];     // completed trades: { price, coins, at }
+let myOffers = [];         // my open offers: { price, coins, side }
+let lastTradeSig = null;
+let flashAt = 0;
 
 const $ = id => document.getElementById(id);
 
@@ -1322,6 +1355,13 @@ function fmtDate(value) {
 function statusBadge(status) {
     const s = String(status || "").toLowerCase();
     return `<span class="status status-${safe(s)}">${safe(s || "—")}</span>`;
+}
+
+/* membership badge: green = active (bought a package), red = inactive */
+function memberBadge(active) {
+    return active
+        ? `<span class="status status-active">active</span>`
+        : `<span class="status status-inactive">inactive</span>`;
 }
 
 function typeLabel(value) { return safe(String(value || "").replaceAll("_", " ")); }
@@ -1376,30 +1416,82 @@ function confirmAction(message, action) {
 function closeConfirmModal() { closeModal("confirmModal"); }
 
 /* ==========================================
-   SUPPORT LINKS (editable by admins)
+   MEMBERSHIP (active = has bought a package)
 ========================================== */
 
-function handleLabel(url) {
-    const last = String(url || "").replace(/\/+$/, "").split("/").pop();
-    return last ? "@" + last.replace(/^@/, "") : "Customer service";
+async function refreshMembership() {
+    try {
+        const d = await api("/api/packages/my");
+        isMember = (d.packages || []).length > 0;
+    } catch (error) { console.error("Membership:", error); }
+    applyMembership();
 }
 
-async function loadPublicSettings() {
+function applyMembership() {
+    const top = $("topMember");
+    const prof = $("profileStatus");
+    const notice = $("dashMemberNotice");
+
+    if (isMember === null) {
+        if (top) { top.className = "status status-pending"; top.textContent = "…"; }
+        if (prof) { prof.className = "small muted"; prof.textContent = "…"; }
+        if (notice) notice.innerHTML = "";
+        return;
+    }
+
+    if (top) {
+        top.className = "status " + (isMember ? "status-active" : "status-inactive");
+        top.textContent = isMember ? "ACTIVE" : "INACTIVE";
+    }
+    if (prof) {
+        prof.className = "small " + (isMember ? "green" : "red");
+        prof.textContent = isMember ? "ACTIVE" : "INACTIVE (until you buy a package)";
+    }
+    if (notice) {
+        notice.innerHTML = isMember ? "" : `
+            <div class="notice danger-notice">
+                <strong>Your account is INACTIVE.</strong>
+                It becomes ACTIVE after you buy a package. To buy one you need an approved birr deposit,
+                or you must buy enough coins from other users on the P2P Market. Until then you cannot collect daily coins.
+                <div class="action-row">
+                    <button class="btn btn-primary" type="button" onclick="navigate('wallet'); setTimeout(()=>scrollToId('depositPanel'),200)">Deposit birr</button>
+                    <button class="btn btn-secondary" type="button" onclick="navigate('p2p')">Buy coins on P2P</button>
+                    <button class="btn btn-secondary" type="button" onclick="navigate('packages')">View packages</button>
+                </div>
+            </div>`;
+    }
+}
+
+/* ==========================================
+   SUPPORT LINKS (visible ONLY after login)
+   Customer service (Telegram + WhatsApp) and the channel.
+   The channel is highly recommended; customer service is not.
+========================================== */
+
+function setLink(id, url) {
+    const el = $(id);
+    if (!el) return;
+    if (url) { el.href = url; el.classList.remove("hidden"); }
+    else { el.classList.add("hidden"); }
+}
+
+async function loadSupportLinks() {
     try {
-        const data = await api("/api/public-settings");
-        const s = data.settings || {};
-        const label = handleLabel(s.support_telegram);
-        ["authSupportLink", "supportTelegramLink"].forEach(id => {
-            const el = $(id);
-            if (el) { el.href = s.support_telegram; el.textContent = label; }
-        });
-        ["authChannelLink", "supportChannelLink"].forEach(id => {
-            const el = $(id);
-            if (el) el.href = s.support_channel;
-        });
-        if ($("authJoinText")) $("authJoinText").textContent = s.join_recommendation || "";
-        if ($("dashJoinText")) $("dashJoinText").textContent = s.join_recommendation || "";
-    } catch (error) { console.error("Public settings:", error); }
+        const data = await api("/api/support-links");
+        const l = data.links || {};
+        setLink("navService", l.telegram);
+        setLink("navWhatsapp", l.whatsapp);
+        setLink("navChannel", l.channel);
+        setLink("dashService", l.telegram);
+        setLink("dashWhatsapp", l.whatsapp);
+        setLink("dashChannel", l.channel);
+        if (l.channel) {
+            $("dashChannelBox")?.classList.remove("hidden");
+            if ($("dashChannelText")) $("dashChannelText").textContent = l.channel_recommendation || "Join our official Telegram channel now!";
+        } else {
+            $("dashChannelBox")?.classList.add("hidden");
+        }
+    } catch (error) { console.error("Support links:", error); }
 }
 
 /* ==========================================
@@ -1449,6 +1541,9 @@ function logout() {
     localStorage.removeItem("token");
     authToken = "";
     currentUser = null;
+    isMember = null;
+    marketTrades = [];
+    myOffers = [];
     showAuthScreen();
 }
 
@@ -1511,6 +1606,7 @@ $("loginForm")?.addEventListener("submit", async event => {
         localStorage.setItem("token", authToken);
         localStorage.removeItem("adminToken");
         currentUser = user;
+        isMember = null;
         showUserApp();
         await loadUserData();
         showToast("Login successful");
@@ -1538,8 +1634,7 @@ $("registerForm")?.addEventListener("submit", async event => {
         });
         $("registerForm").reset();
         showAuthTab("login");
-        const join = $("authJoinText")?.textContent || "";
-        showAuthMessage((result.message || "Account created.") + " Please log in. " + join, "success");
+        showAuthMessage((result.message || "Account created.") + " Please log in.", "success");
     } catch (error) { showAuthMessage(error.message); }
 });
 
@@ -1565,9 +1660,8 @@ function navigate(page) {
     stopP2PTimers();
 
     const loaders = {
-        dashboard: () => { loadDashboard(); loadCollect(); drawDashboardChart(); },
+        dashboard: () => { loadDashboard(); loadCollect(); refreshMembership(); startDashboardMarket(); },
         p2p: startP2P,
-        market: drawMarketChart,
         packages: loadPackages,
         wallet: loadWallet,
         transactions: loadTransactions,
@@ -1575,7 +1669,7 @@ function navigate(page) {
         referrals: loadReferrals,
         rewards: loadRewards,
         notifications: loadNotifications,
-        profile: loadProfile
+        profile: () => { loadProfile(); refreshMembership(); }
     };
     if (loaders[page] && currentUser) loaders[page]();
     window.scrollTo({ top: 0 });
@@ -1591,8 +1685,7 @@ async function loadUserData() {
         currentUser = result.user || result;
         fillProfile();
         if ($("dashboardDate")) $("dashboardDate").textContent = new Date().toLocaleDateString();
-        await Promise.all([loadDashboard(), loadCollect(), loadPublicSettings()]);
-        drawDashboardChart();
+        await Promise.all([loadDashboard(), loadCollect(), loadSupportLinks(), refreshMembership()]);
     } catch (error) { showToast(error.message, "error"); }
 }
 
@@ -1602,11 +1695,11 @@ function fillProfile() {
     $("profileName").textContent = currentUser.name || "User";
     $("profileAvatar").textContent = (currentUser.name || "U").trim().charAt(0).toUpperCase();
     $("profilePhone").textContent = currentUser.phone || "";
-    $("profileStatus").textContent = (currentUser.status || "active").toUpperCase();
     $("profileFullName").textContent = currentUser.name || "—";
     $("profilePhoneDetail").textContent = currentUser.phone || "—";
     $("profileReferralCode").textContent = currentUser.referral_code || "—";
     $("profileJoined").textContent = fmtDate(currentUser.created_at);
+    applyMembership();
 }
 
 async function loadProfile() {
@@ -1627,13 +1720,18 @@ async function loadDashboard() {
 
         renderRows("dashboardTransactions", data.transactions || [], item => `
             <tr>
-                <td>${safe(item.description || item.type)}</td>
+                <td>${safe(item.description || typeLabel(item.type))}</td>
                 <td>${item.currency === "birr" ? birrText(item.amount) : coins(item.amount)}</td>
                 <td>${fmtDate(item.created_at)}</td>
                 <td>${statusBadge(item.status)}</td>
             </tr>
         `, 4);
     } catch (error) { console.error("Dashboard:", error); }
+
+    try {
+        const w = await api("/api/wallet");
+        document.querySelectorAll(".rateText").forEach(el => el.textContent = w.rate);
+    } catch {}
 }
 
 async function loadTransactions() {
@@ -1652,7 +1750,9 @@ async function loadTransactions() {
 }
 
 /* ==========================================
-   COLLECT DAILY PACKAGE EARNINGS (every 24h)
+   COLLECT DAILY PACKAGE EARNINGS
+   Each package pays its OWN daily amount, once every 24h per package.
+   Users without a package have nothing to collect.
 ========================================== */
 
 async function loadCollect() {
@@ -1660,7 +1760,7 @@ async function loadCollect() {
         const s = await api("/api/packages/collect-status");
         let html;
         if (!s.active_count) {
-            html = `<div><strong>Daily package earnings</strong><div class="small muted" style="margin-top:4px">Activate a package to start collecting coins every 24 hours.</div></div>
+            html = `<div><strong>Daily package earnings</strong><div class="small muted" style="margin-top:4px">Buy a package to start collecting coins every 24 hours. Each package pays its own daily amount.</div></div>
                     <button class="btn btn-secondary" onclick="navigate('packages')">View packages</button>`;
         } else if (s.ready_count > 0) {
             html = `<div><strong class="green">${coins(s.ready_amount)} ready to collect</strong>
@@ -1676,15 +1776,19 @@ async function loadCollect() {
 }
 
 async function collectEarnings(button) {
+    if (collecting) return;
+    collecting = true;
+    document.querySelectorAll(".collect-box button").forEach(b => b.disabled = true);
     if (button) button.disabled = true;
     try {
         const r = await api("/api/packages/collect", { method: "POST", body: "{}" });
         showToast(r.message || "Collected");
-        await Promise.all([loadCollect(), loadDashboard(), loadMyPackages()]);
-        if ($("page-wallet").classList.contains("active")) loadWallet();
     } catch (error) {
         showToast(error.message, "error");
-        loadCollect();
+    } finally {
+        collecting = false;
+        await Promise.all([loadCollect(), loadDashboard(), loadMyPackages()]);
+        if ($("page-wallet").classList.contains("active")) loadWallet();
     }
 }
 
@@ -1715,7 +1819,6 @@ async function loadWallet() {
         updateExchangePreview();
     } catch (error) { console.error(error); }
     loadCollect();
-    loadCheckin();
 }
 
 function showDepositAccount() {
@@ -1726,23 +1829,6 @@ function showDepositAccount() {
         : "—";
 }
 $("depMethod")?.addEventListener("change", showDepositAccount);
-
-async function loadCheckin() {
-    try {
-        const s = await api("/api/checkin-status");
-        const btn = $("checkinBtn");
-        btn.disabled = s.next_at > Date.now();
-        btn.textContent = btn.disabled ? "Next check-in: " + fmtDate(s.next_at) : `Collect ${s.amount} daily coins`;
-    } catch {}
-}
-
-$("checkinBtn")?.addEventListener("click", async () => {
-    try {
-        const r = await api("/api/rewards/daily-checkin", { method: "POST", body: "{}" });
-        showToast(r.message);
-        loadWallet();
-    } catch (error) { showToast(error.message, "error"); loadCheckin(); }
-});
 
 /* exchange */
 function updateExchangePreview() {
@@ -1976,35 +2062,167 @@ $("tradeForm")?.addEventListener("submit", async event => {
     } catch (error) { showToast(error.message, "error"); }
 });
 
-/* live wave: red = sell posts, green = buy posts */
-const waveCur = { buys: new Array(48).fill(0), sells: new Array(48).fill(0) };
+/* ==========================================
+   LIVE MARKET: dashboard price chart + trade wave
+   All data is REAL and comes from the server:
+     - buy / sell posts      -> /api/p2p/depth        (every second)
+     - completed trades      -> /api/p2p/recent-trades (every 3 seconds)
+     - reference price/fee   -> /api/p2p/me
+     - my open offers        -> /api/p2p/my-offers
+   Each kind of data has its own colour and moves when users act.
+========================================== */
+
+const COLORS = {
+    buy: "#00d890", sell: "#ff526b", trade: "#399bff",
+    ref: "#ffc857", mine: "#b78cff", muted: "#8ca2b7"
+};
+
+async function loadRecentTrades() {
+    try {
+        const d = await api("/api/p2p/recent-trades");
+        marketTrades = (d.trades || []).map(t => ({
+            price: Number(t.price_per_1000), coins: Number(t.coins), at: t.created_at
+        }));
+    } catch {
+        /* server route missing: fall back to this user's own trades */
+        try {
+            const d = await api("/api/p2p/trades");
+            marketTrades = (d.trades || []).slice().reverse()
+                .filter(t => Number(t.coins) > 0)
+                .map(t => ({ price: Number(t.birr) / Number(t.coins) * 1000, coins: Number(t.coins), at: t.created_at }));
+        } catch { marketTrades = []; }
+    }
+    const last = marketTrades[marketTrades.length - 1];
+    const sig = last ? `${last.at}|${last.coins}|${marketTrades.length}` : "none";
+    if (lastTradeSig !== null && sig !== lastTradeSig) flashAt = performance.now();
+    lastTradeSig = sig;
+}
+
+async function loadMyOffersData() {
+    try {
+        const d = await api("/api/p2p/my-offers");
+        myOffers = (d.offers || []).map(o => ({ price: Number(o.price_per_1000), coins: Number(o.remaining), side: o.side }));
+    } catch { myOffers = []; }
+}
+
+async function dashMarketRefresh() {
+    try {
+        await Promise.all([p2pLoadMe(), p2pPollDepth(), loadRecentTrades(), loadMyOffersData()]);
+    } catch (error) { console.error("Dashboard market:", error); }
+    updateDashMarketText();
+}
+
+async function startDashboardMarket() {
+    await dashMarketRefresh();
+    p2pDepthTimer = setInterval(async () => {
+        if (document.hidden) return;
+        await p2pPollDepth();
+        updateDashMarketText();
+    }, 1000);
+    p2pListTimer = setInterval(() => {
+        if (document.hidden) return;
+        Promise.all([p2pLoadMe(), loadRecentTrades(), loadMyOffersData()]).catch(() => {}).then(updateDashMarketText);
+    }, 3000);
+}
+
+function marketStats() {
+    const s = p2pMe?.settings || {};
+    const sells = (p2pDepth.sells || []).map(o => o.price);
+    const buys = (p2pDepth.buys || []).map(o => o.price);
+    const prices = marketTrades.map(t => t.price);
+    return {
+        ref: Number(s.refPrice) || null,
+        lo: Number(s.minPrice) || 80,
+        hi: Number(s.maxPrice) || 130,
+        bestSell: sells.length ? Math.min(...sells) : null,
+        bestBuy: buys.length ? Math.max(...buys) : null,
+        buyTotal: (p2pDepth.buys || []).reduce((a, o) => a + o.coins, 0),
+        sellTotal: (p2pDepth.sells || []).reduce((a, o) => a + o.coins, 0),
+        last: prices.length ? prices[prices.length - 1] : null,
+        first: prices.length ? prices[0] : null,
+        tradeCount: prices.length
+    };
+}
+
+function updateDashMarketText() {
+    const m = marketStats();
+    const priceEl = $("dashboardMarketPrice");
+    if (priceEl) priceEl.textContent = m.last !== null ? num(m.last) : (m.ref !== null ? num(m.ref) : "—");
+
+    const ch = $("dashPriceChange");
+    if (ch) {
+        if (m.last !== null && m.first) {
+            const pct = (m.last - m.first) / m.first * 100;
+            ch.className = "small " + (pct >= 0 ? "green" : "red");
+            ch.textContent = (pct >= 0 ? "▲ +" : "▼ ") + pct.toFixed(2) + "%";
+        } else { ch.textContent = ""; }
+    }
+
+    const note = $("dashPriceNote");
+    if (note) {
+        note.textContent = m.tradeCount
+            ? `Last ${m.tradeCount} completed trades · reference ${m.ref !== null ? num(m.ref) : "—"} birr`
+            : `No completed trades yet · showing the reference price ${m.ref !== null ? num(m.ref) : "—"} birr`;
+    }
+
+    const st = $("dashWaveStats");
+    if (st) {
+        st.innerHTML =
+            `<span class="green">Buy posts: ${num(m.buyTotal)} coins</span>` +
+            `<span class="red">Sell posts: ${num(m.sellTotal)} coins</span>` +
+            `<span>Best buy: ${m.bestBuy !== null ? num(m.bestBuy) : "—"}</span>` +
+            `<span>Best sell: ${m.bestSell !== null ? num(m.bestSell) : "—"}</span>` +
+            `<span style="color:${COLORS.trade}">Trades: ${m.tradeCount}</span>`;
+    }
+}
+
+/* ---------- wave drawing (used by the dashboard AND the P2P page) ---------- */
+
+const WAVE_N = 48;
+const waveP2P = { buys: new Array(WAVE_N).fill(0), sells: new Array(WAVE_N).fill(0), trades: new Array(WAVE_N).fill(0) };
+const waveDash = { buys: new Array(WAVE_N).fill(0), sells: new Array(WAVE_N).fill(0), trades: new Array(WAVE_N).fill(0) };
 
 function waveBins(list, lo, hi, n) {
     const out = new Array(n).fill(0);
+    const span = Math.max(1, hi - lo);
     (list || []).forEach(o => {
-        const i = Math.min(n - 1, Math.max(0, Math.floor((o.price - lo) / (hi - lo) * n)));
+        const i = Math.min(n - 1, Math.max(0, Math.floor((o.price - lo) / span * n)));
         out[i] += o.coins;
     });
     return out;
 }
 
-function drawP2PWave(ts) {
-    requestAnimationFrame(drawP2PWave);
-    const c = $("waveP2P");
-    if (!c || !c.clientWidth || !$("page-p2p").classList.contains("active")) return;
-
+function setupCanvas(c) {
     const dpr = window.devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
-    if (c.width !== w * dpr || c.height !== h * dpr) { c.width = w * dpr; c.height = h * dpr; }
+    if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) {
+        c.width = Math.round(w * dpr);
+        c.height = Math.round(h * dpr);
+    }
     const g = c.getContext("2d");
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, w, h);
+    return { g, w, h };
+}
 
-    const n = 48, lo = p2pMe?.settings?.minPrice || 80, hi = p2pMe?.settings?.maxPrice || 130;
-    const tb = waveBins(p2pDepth.buys, lo, hi, n), ts2 = waveBins(p2pDepth.sells, lo, hi, n);
-    const max = Math.max(1, ...tb, ...ts2);
+function drawWave(id, st, ts, full) {
+    const c = $(id);
+    if (!c || !c.clientWidth) return;
+    const { g, w, h } = setupCanvas(c);
+
+    const n = WAVE_N;
+    const m = marketStats();
+    const lo = m.lo, hi = m.hi, span = Math.max(1, hi - lo);
+    const xOf = p => Math.min(w, Math.max(0, (p - lo) / span * w));
+
+    const tb = waveBins(p2pDepth.buys, lo, hi, n);
+    const ts2 = waveBins(p2pDepth.sells, lo, hi, n);
+    const tt = full ? waveBins(marketTrades, lo, hi, n) : new Array(n).fill(0);
+    const max = Math.max(1, ...tb, ...ts2, ...tt);
+
     for (let i = 0; i < n; i++) {
-        waveCur.buys[i] += (tb[i] - waveCur.buys[i]) * 0.12;
-        waveCur.sells[i] += (ts2[i] - waveCur.sells[i]) * 0.12;
+        st.buys[i] += (tb[i] - st.buys[i]) * 0.12;
+        st.sells[i] += (ts2[i] - st.sells[i]) * 0.12;
+        st.trades[i] += (tt[i] - st.trades[i]) * 0.12;
     }
 
     // grid
@@ -2024,18 +2242,141 @@ function drawP2PWave(ts) {
         g.fillStyle = color + "33"; g.fill();
         g.strokeStyle = color; g.lineWidth = 2; g.shadowColor = color; g.shadowBlur = 10; g.stroke(); g.shadowBlur = 0;
     };
-    line(waveCur.buys, "#00d890");
-    line(waveCur.sells, "#ff526b");
+    if (full) line(st.trades, COLORS.trade);
+    line(st.buys, COLORS.buy);
+    line(st.sells, COLORS.sell);
 
-    g.fillStyle = "#8ca2b7"; g.font = "10px sans-serif";
+    if (full) {
+        // reference price (vertical dashed yellow line)
+        if (m.ref !== null) {
+            const x = xOf(m.ref);
+            g.save();
+            g.setLineDash([5, 5]); g.strokeStyle = COLORS.ref; g.lineWidth = 1.2;
+            g.beginPath(); g.moveTo(x, 18); g.lineTo(x, h - 4); g.stroke();
+            g.restore();
+            g.fillStyle = COLORS.ref; g.font = "10px sans-serif";
+            g.fillText("Ref " + num(m.ref), Math.min(w - 70, x + 4), 28);
+        }
+        // my open offers (purple dots)
+        myOffers.forEach(o => {
+            const x = xOf(o.price);
+            const y = h - 8 - (Math.sin(t * 1.5 + x * 0.05) + 1) * 2;
+            g.beginPath(); g.arc(x, y, 5, 0, Math.PI * 2);
+            g.fillStyle = COLORS.mine; g.shadowColor = COLORS.mine; g.shadowBlur = 10; g.fill(); g.shadowBlur = 0;
+        });
+        // ripple when a new trade happens
+        const age = ts - flashAt;
+        if (flashAt && age < 2200 && m.last !== null) {
+            const x = xOf(m.last), k = age / 2200;
+            g.beginPath(); g.arc(x, h - 30, 8 + k * 55, 0, Math.PI * 2);
+            g.strokeStyle = `rgba(57,155,255,${(1 - k).toFixed(2)})`; g.lineWidth = 2; g.stroke();
+        }
+    }
+
+    g.fillStyle = COLORS.muted; g.font = "10px sans-serif";
     g.fillText(lo + " birr", 6, 12);
     g.fillText(hi + " birr", w - 46, 12);
-    const bTotal = (p2pDepth.buys || []).reduce((s, o) => s + o.coins, 0);
-    const sTotal = (p2pDepth.sells || []).reduce((s, o) => s + o.coins, 0);
-    g.fillStyle = "#00d890"; g.fillText("Buy " + num(bTotal) + " coins", w / 2 - 90, 12);
-    g.fillStyle = "#ff526b"; g.fillText("Sell " + num(sTotal) + " coins", w / 2 + 10, 12);
+    g.fillStyle = COLORS.buy; g.fillText("Buy " + num(m.buyTotal) + " coins", w / 2 - 90, 12);
+    g.fillStyle = COLORS.sell; g.fillText("Sell " + num(m.sellTotal) + " coins", w / 2 + 10, 12);
 }
-requestAnimationFrame(drawP2PWave);
+
+/* ---------- price chart drawing (real completed trades) ---------- */
+
+function drawPriceChart(ts) {
+    const c = $("dashPriceChart");
+    if (!c || !c.clientWidth) return;
+    const { g, w, h } = setupCanvas(c);
+    const m = marketStats();
+    const pts = marketTrades.map(tr => tr.price);
+
+    const vals = [...pts];
+    [m.ref, m.bestBuy, m.bestSell].forEach(v => { if (v) vals.push(v); });
+    if (!vals.length) {
+        g.fillStyle = COLORS.muted; g.font = "12px sans-serif"; g.textAlign = "center";
+        g.fillText("Waiting for market data...", w / 2, h / 2);
+        g.textAlign = "left";
+        return;
+    }
+
+    let min = Math.min(...vals), max = Math.max(...vals);
+    if (max - min < 1) { min -= 1; max += 1; }
+    const padV = (max - min) * 0.15;
+    min -= padV; max += padV;
+
+    const L = 46, R = 12, T = 12, B = 14;
+    const X = i => pts.length > 1 ? L + i / (pts.length - 1) * (w - L - R) : L + (w - L - R) / 2;
+    const Y = v => T + (1 - (v - min) / (max - min)) * (h - T - B);
+
+    // grid + price labels
+    g.font = "10px sans-serif";
+    for (let i = 0; i <= 4; i++) {
+        const v = min + (max - min) * i / 4, y = Y(v);
+        g.strokeStyle = "rgba(38,58,77,.5)"; g.lineWidth = 1;
+        g.beginPath(); g.moveTo(L, y); g.lineTo(w - R, y); g.stroke();
+        g.fillStyle = COLORS.muted; g.fillText(v.toFixed(1), 4, y + 3);
+    }
+
+    // reference / best buy / best sell lines
+    const hline = (v, color, label) => {
+        if (!v) return;
+        const y = Y(v);
+        g.save(); g.setLineDash([6, 5]); g.strokeStyle = color; g.lineWidth = 1.2;
+        g.beginPath(); g.moveTo(L, y); g.lineTo(w - R, y); g.stroke(); g.restore();
+        g.fillStyle = color; g.fillText(label + " " + num(v), w - R - 78, y - 4);
+    };
+    hline(m.ref, COLORS.ref, "Ref");
+    hline(m.bestBuy, COLORS.buy, "Buy");
+    hline(m.bestSell, COLORS.sell, "Sell");
+
+    if (!pts.length) {
+        g.fillStyle = COLORS.muted; g.textAlign = "center";
+        g.fillText("No completed trades yet", w / 2, h / 2);
+        g.textAlign = "left";
+        return;
+    }
+
+    // price line + soft fill
+    if (pts.length > 1) {
+        const grad = g.createLinearGradient(0, T, 0, h);
+        grad.addColorStop(0, "rgba(57,155,255,.30)");
+        grad.addColorStop(1, "rgba(57,155,255,0)");
+        g.beginPath();
+        pts.forEach((v, i) => i ? g.lineTo(X(i), Y(v)) : g.moveTo(X(i), Y(v)));
+        g.strokeStyle = COLORS.trade; g.lineWidth = 2; g.shadowColor = COLORS.trade; g.shadowBlur = 8; g.stroke(); g.shadowBlur = 0;
+        g.lineTo(X(pts.length - 1), h - B); g.lineTo(X(0), h - B); g.closePath();
+        g.fillStyle = grad; g.fill();
+    }
+
+    // trade dots: green = price went up, red = went down, blue = first trade; size = coins traded
+    const maxCoins = Math.max(1, ...marketTrades.map(tr => tr.coins));
+    marketTrades.forEach((tr, i) => {
+        const prev = i ? pts[i - 1] : null;
+        const color = prev === null ? COLORS.trade : (tr.price >= prev ? COLORS.buy : COLORS.sell);
+        const r = 3 + (tr.coins / maxCoins) * 4;
+        g.beginPath(); g.arc(X(i), Y(tr.price), r, 0, Math.PI * 2);
+        g.fillStyle = color; g.fill();
+    });
+
+    // pulsing marker on the latest trade
+    const li = pts.length - 1, px = X(li), py = Y(pts[li]);
+    const pulse = (Math.sin(ts / 350) + 1) / 2;
+    g.beginPath(); g.arc(px, py, 6 + pulse * 6, 0, Math.PI * 2);
+    g.strokeStyle = `rgba(57,155,255,${(0.7 - pulse * 0.5).toFixed(2)})`; g.lineWidth = 2; g.stroke();
+    g.fillStyle = "#fff"; g.font = "bold 10px sans-serif";
+    g.fillText(num(pts[li]), Math.min(w - 60, px + 10), Math.max(12, py - 8));
+}
+
+/* one animation loop draws whatever is visible */
+function marketFrame(ts) {
+    requestAnimationFrame(marketFrame);
+    if ($("app")?.classList.contains("hidden")) return;
+    if ($("page-p2p")?.classList.contains("active")) drawWave("waveP2P", waveP2P, ts, false);
+    if ($("page-dashboard")?.classList.contains("active")) {
+        drawWave("dashWave", waveDash, ts, true);
+        drawPriceChart(ts);
+    }
+}
+requestAnimationFrame(marketFrame);
 
 /* ---------- packages ---------- */
 
@@ -2050,6 +2391,24 @@ async function loadPackages() {
     try {
         const data = await api("/api/packages");
         packagesCache = data.packages || [];
+        const eligible = data.eligible !== false;
+        const el = data.eligibility || {};
+
+        const box = $("pkgEligibility");
+        if (box) {
+            box.innerHTML = eligible ? "" : `
+                <div class="notice danger-notice">
+                    <strong>You cannot buy a package yet (account INACTIVE).</strong><br>
+                    To buy packages you need <b>either</b> an approved birr deposit <b>or</b> to buy at least
+                    <b>${num(el.minBuy)} coins</b> on the P2P Market from other users.
+                    You have bought <b>${num(el.bought)} coins</b> so far.
+                    <div class="action-row">
+                        <button class="btn btn-primary" onclick="navigate('wallet'); setTimeout(()=>scrollToId('depositPanel'),200)">Deposit birr</button>
+                        <button class="btn btn-secondary" onclick="navigate('p2p')">Buy coins on P2P</button>
+                    </div>
+                </div>`;
+        }
+
         const grid = $("packageGrid");
         if (!grid) return;
         grid.innerHTML = packagesCache.map(p => `
@@ -2064,7 +2423,7 @@ async function loadPackages() {
                     <strong>Total projection:</strong> ${safe(p.total_projected_reward_rate)}%<br>
                     <strong>Available:</strong> ${safe(scheduleText(p))}
                 </div>
-                <button class="btn btn-primary" onclick="purchasePackage('${safe(p.id)}')">Activate with coins</button>
+                <button class="btn btn-primary" ${eligible ? "" : "disabled"} onclick="purchasePackage('${safe(p.id)}')">${eligible ? "Activate with coins" : "Deposit or buy coins first"}</button>
             </div>
         `).join("") || `<div class="empty-state">No packages are available right now.</div>`;
     } catch (error) { console.error(error); }
@@ -2077,7 +2436,7 @@ function purchasePackage(id) {
         try {
             const result = await api("/api/packages/" + encodeURIComponent(id) + "/purchase", { method: "POST", body: JSON.stringify({}) });
             showToast(result.message || "Package activated");
-            await Promise.all([loadDashboard(), loadCollect()]);
+            await Promise.all([loadDashboard(), loadCollect(), refreshMembership()]);
         } catch (error) { showToast(error.message, "error"); }
     });
 }
@@ -2085,16 +2444,21 @@ function purchasePackage(id) {
 async function loadMyPackages() {
     try {
         const data = await api("/api/packages/my");
-        renderRows("ordersTable", data.packages || [], item => `
+        isMember = (data.packages || []).length > 0;
+        applyMembership();
+        renderRows("ordersTable", data.packages || [], item => {
+            const active = String(item.status || "active") === "active";
+            const next = !active ? "—" : (item.ready ? `<span class="green">Ready now</span>` : fmtDate(item.next_collect_at));
+            return `
             <tr>
                 <td>${safe(item.packages?.name || "Package")}</td>
                 <td>${coins(item.amount)}</td>
                 <td class="green">${coins(item.daily_amount)}</td>
-                <td>${String(item.status || "active") === "active" ? fmtDate(item.next_collect_at) : "—"}</td>
+                <td>${next}</td>
                 <td>${fmtDate(item.ends_at)}</td>
                 <td>${statusBadge(item.status || "active")}</td>
-            </tr>
-        `, 6);
+            </tr>`;
+        }, 6);
     } catch (error) { showToast(error.message, "error"); }
 }
 
@@ -2148,7 +2512,7 @@ function renderReferralLevels() {
         <div class="small muted" style="margin-bottom:10px">
             ${safe(level.label)} level pays ${safe(level.rate)}% ·
             <span class="green">${level.active} active</span> ·
-            <span class="yellow">${level.inactive} inactive</span>
+            <span class="red">${level.inactive} inactive</span>
         </div>
         ${members.map(m => `
             <div class="team-member">
@@ -2156,7 +2520,7 @@ function renderReferralLevels() {
                     <strong>${safe(m.name || "Member")}</strong>
                     <div class="small muted">${safe(m.phone)} · joined ${fmtDate(m.created_at)}</div>
                 </div>
-                ${m.active ? `<span class="status status-active">active</span>` : `<span class="status status-pending">inactive</span>`}
+                ${memberBadge(m.active)}
             </div>
         `).join("") || `<div class="empty-state">No members at this level yet.</div>`}
     `;
@@ -2261,7 +2625,10 @@ function showAdminPage(page, button) {
 
 async function loadAdminDashboard() {
     try {
-        const data = await api("/api/admin/dashboard", {}, true);
+        const [data, usersData] = await Promise.all([
+            api("/api/admin/dashboard", {}, true),
+            api("/api/admin/users", {}, true).catch(() => ({ users: [] }))
+        ]);
         const s = data.stats || {};
         $("adminTotalUsers").textContent = s.totalUsers || 0;
         $("adminTotalPackages").textContent = s.totalPackages || 0;
@@ -2272,9 +2639,16 @@ async function loadAdminDashboard() {
         $("adminPendingRewards").textContent = s.pendingRewardRequests || 0;
         $("adminPendingPasswords").textContent = s.pendingPasswordRequests || 0;
 
-        renderRows("adminRecentUsers", data.recentUsers || [], u => `
-            <tr><td>${safe(u.name)}</td><td>${safe(u.phone)}</td><td>${statusBadge(u.status)}</td><td>${fmtDate(u.created_at)}</td></tr>
-        `, 4);
+        const recent = (usersData.users && usersData.users.length) ? usersData.users.slice(0, 8) : (data.recentUsers || []);
+        renderRows("adminRecentUsers", recent, u => `
+            <tr>
+                <td>${safe(u.name)}</td>
+                <td>${safe(u.phone)}</td>
+                <td>${u.role === "admin" || u.packages_bought === undefined ? "—" : memberBadge(u.packages_bought > 0)}</td>
+                <td>${statusBadge(u.status)}</td>
+                <td>${fmtDate(u.created_at)}</td>
+            </tr>
+        `, 5);
     } catch (error) { showToast(error.message, "error"); }
 }
 
@@ -2291,7 +2665,6 @@ async function loadAdminMarket() {
         $("amRef").value = d.settings.refPrice;
         $("amMin").value = d.settings.minPrice;
         $("amMax").value = d.settings.maxPrice;
-        $("amCheckin").value = d.daily_checkin_coins;
 
         renderRows("amOffersTable", d.offers || [], o => `
             <tr>
@@ -2325,8 +2698,7 @@ async function saveMarketSettings() {
                 fee: Number($("amFee").value),
                 refPrice: Number($("amRef").value),
                 minPrice: Number($("amMin").value),
-                maxPrice: Number($("amMax").value),
-                checkin: Number($("amCheckin").value)
+                maxPrice: Number($("amMax").value)
             })
         }, true);
         showToast("Market settings saved");
@@ -2452,6 +2824,7 @@ async function loadAdminUsers(search = "") {
                 <td>${num(u.birr_balance)}</td>
                 <td>${safe(u.team_size)}</td>
                 <td>${u.invited_by ? safe(u.invited_by.name || u.invited_by.phone) : "—"}</td>
+                <td>${isAdmin ? "—" : memberBadge(Number(u.packages_bought) > 0)}</td>
                 <td>${statusBadge(u.status)}</td>
                 <td>${fmtDate(u.created_at)}</td>
                 <td><div class="action-cell">
@@ -2463,7 +2836,7 @@ async function loadAdminUsers(search = "") {
                         : `<button class="btn btn-danger" onclick="setUserStatus('${safe(u.id)}','banned')">Ban</button>`}
                 </div></td>
             </tr>`;
-        }, 9);
+        }, 10);
     } catch (error) { showToast(error.message, "error"); }
 }
 
@@ -2487,13 +2860,15 @@ async function viewAdminUser(id) {
     try {
         const d = await api("/api/admin/users/" + encodeURIComponent(id), {}, true);
         const u = d.user || {};
+        const bought = (d.packages || []).length > 0;
         $("userDetailsContent").innerHTML = `
             <div class="grid grid-2" style="margin-bottom:16px">
                 <div><div class="small muted">NAME</div><p>${safe(u.name)}</p></div>
                 <div><div class="small muted">PHONE</div><p>${safe(u.phone)}</p></div>
                 <div><div class="small muted">COIN BALANCE</div><p>${coins(u.balance)}</p></div>
                 <div><div class="small muted">BIRR BALANCE</div><p>${birrText(u.birr_balance)}</p></div>
-                <div><div class="small muted">STATUS</div><p>${statusBadge(u.status)}</p></div>
+                <div><div class="small muted">MEMBERSHIP</div><p>${u.role === "admin" ? "—" : memberBadge(bought)}</p></div>
+                <div><div class="small muted">ACCOUNT STATUS</div><p>${statusBadge(u.status)}</p></div>
                 <div><div class="small muted">REFERRAL CODE</div><p>${safe(u.referral_code)}</p></div>
                 <div><div class="small muted">TEAM SIZE (A+B+C)</div><p>${safe(d.team_size)}</p></div>
                 <div><div class="small muted">INVITED BY</div><p>${d.invited_by ? safe(d.invited_by.name) + " · " + safe(d.invited_by.phone) : "—"}</p></div>
@@ -2502,15 +2877,16 @@ async function viewAdminUser(id) {
             <div class="small muted">USER ID</div>
             <p class="small" style="margin-bottom:16px;overflow-wrap:anywhere">${safe(u.id)}</p>
 
-            <h3 style="font-size:13px;margin-bottom:8px">Team levels</h3>
+            <h3 style="font-size:13px;margin-bottom:8px">Team levels (active = bought a package)</h3>
             <div class="table-wrap" style="margin-bottom:16px"><table>
                 <thead><tr><th>LEVEL</th><th>TOTAL</th><th>ACTIVE</th><th>INACTIVE</th></tr></thead>
-                <tbody>${(d.team || []).map(l => `<tr><td>${safe(l.label)}</td><td>${l.total}</td><td class="green">${l.active}</td><td class="yellow">${l.inactive}</td></tr>`).join("")}</tbody>
+                <tbody>${(d.team || []).map(l => `<tr><td>${safe(l.label)}</td><td>${l.total}</td><td class="green">${l.active}</td><td class="red">${l.inactive}</td></tr>`).join("")}</tbody>
             </table></div>
 
             <h3 style="font-size:13px;margin-bottom:8px">Invited directly (${(d.invited_users || []).length})</h3>
             <div style="margin-bottom:16px">${(d.invited_users || []).map(m => `
-                <div class="team-member"><div><strong>${safe(m.name)}</strong><div class="small muted">${safe(m.phone)}</div></div>${statusBadge(m.status)}</div>
+                <div class="team-member"><div><strong>${safe(m.name)}</strong><div class="small muted">${safe(m.phone)}</div></div>
+                ${memberBadge(m.active)}</div>
             `).join("") || '<div class="small muted">Nobody yet.</div>'}</div>
 
             <h3 style="font-size:13px;margin-bottom:8px">Packages</h3>
@@ -2865,9 +3241,11 @@ async function loadAdminSettings() {
         const data = await api("/api/admin/settings", {}, true);
         const s = data.settings || {};
         $("adminSupportTelegram").value = s.support_telegram || "";
+        $("adminSupportWhatsapp").value = s.support_whatsapp || "";
         $("adminSupportChannel").value = s.support_channel || "";
         $("adminJoinText").value = s.join_recommendation || "";
         $("adminStartingCoins").value = s.starting_coins ?? 1000;
+        $("adminMinP2PBuy").value = s.min_p2p_buy ?? 2000;
     } catch (error) { showToast(error.message, "error"); }
 }
 
@@ -2877,91 +3255,16 @@ async function savePlatformSettings() {
             method: "PUT",
             body: JSON.stringify({
                 support_telegram: $("adminSupportTelegram").value.trim(),
+                support_whatsapp: $("adminSupportWhatsapp").value.trim(),
                 support_channel: $("adminSupportChannel").value.trim(),
                 join_recommendation: $("adminJoinText").value.trim(),
-                starting_coins: Number($("adminStartingCoins").value || 0)
+                starting_coins: Number($("adminStartingCoins").value || 0),
+                min_p2p_buy: Number($("adminMinP2PBuy").value || 0)
             })
         }, true);
         showToast("Settings saved");
-        loadPublicSettings();
     } catch (error) { showToast(error.message, "error"); }
 }
-
-/* ==========================================
-   ILLUSTRATIVE MARKET CHARTS (simulated data)
-========================================== */
-
-const chartState = { period: "1M", series: [] };
-
-function makeSeries(points, volatility) {
-    const out = [1000];
-    for (let i = 1; i < points; i++) out.push(Math.max(10, out[i - 1] + (Math.random() - 0.48) * volatility));
-    return out;
-}
-
-function drawLine(canvasId, series) {
-    const canvas = $(canvasId);
-    if (!canvas || !canvas.clientWidth) return;
-    const dpr = window.devicePixelRatio || 1;
-    const w = canvas.clientWidth, h = canvas.clientHeight;
-    canvas.width = w * dpr;
-    canvas.height = h * dpr;
-    const ctx = canvas.getContext("2d");
-    ctx.scale(dpr, dpr);
-    ctx.clearRect(0, 0, w, h);
-
-    const min = Math.min(...series), max = Math.max(...series);
-    const span = Math.max(1, max - min);
-    const pad = 10;
-    const x = i => pad + (i / (series.length - 1)) * (w - pad * 2);
-    const y = v => h - pad - ((v - min) / span) * (h - pad * 2);
-
-    const grad = ctx.createLinearGradient(0, 0, 0, h);
-    grad.addColorStop(0, "rgba(0,216,144,.28)");
-    grad.addColorStop(1, "rgba(0,216,144,0)");
-
-    ctx.beginPath();
-    series.forEach((v, i) => i ? ctx.lineTo(x(i), y(v)) : ctx.moveTo(x(i), y(v)));
-    ctx.strokeStyle = "#00d890";
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    ctx.lineTo(x(series.length - 1), h);
-    ctx.lineTo(x(0), h);
-    ctx.closePath();
-    ctx.fillStyle = grad;
-    ctx.fill();
-}
-
-function updatePrices(series) {
-    const last = num(series[series.length - 1]);
-    ["dashboardMarketPrice", "marketMainPrice", "marketChartPrice"].forEach(id => { if ($(id)) $(id).textContent = last; });
-}
-
-function drawDashboardChart() {
-    if (!chartState.series.length) chartState.series = makeSeries(60, 18);
-    drawLine("dashboardChart", chartState.series);
-    updatePrices(chartState.series);
-}
-
-function drawMarketChart() {
-    if (!chartState.series.length) chartState.series = makeSeries(60, 18);
-    drawLine("marketChart", chartState.series);
-    updatePrices(chartState.series);
-}
-
-function setChartPeriod(period, button) {
-    chartState.period = period;
-    document.querySelectorAll(".chart-controls button").forEach(b => b.classList.remove("active"));
-    button?.classList.add("active");
-    const config = { "1M": [60, 18], "5M": [80, 26], "1H": [100, 40], "1D": [120, 70] }[period] || [60, 18];
-    chartState.series = makeSeries(config[0], config[1]);
-    drawMarketChart();
-}
-
-window.addEventListener("resize", () => {
-    if ($("page-dashboard")?.classList.contains("active")) drawDashboardChart();
-    if ($("page-market")?.classList.contains("active")) drawMarketChart();
-});
 
 /* ==========================================
    TRADER WAVE BACKGROUND (login screen)
@@ -3094,7 +3397,6 @@ function initWaveBackground() {
 async function initializeApp() {
     showAuthScreen();
     initWaveBackground();
-    loadPublicSettings();
 
     const refCode = new URLSearchParams(window.location.search).get("ref");
     if (refCode && $("registerReferral")) {
