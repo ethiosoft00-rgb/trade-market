@@ -1,23 +1,17 @@
 // ============================================================
-// TRADE MARKET BACKEND (PRACTICE-COIN VERSION)
-// COMPLETE server.js (fixed)
+// TRADE MARKET BACKEND (PRACTICE-COIN VERSION)  -  COMPLETE server.js
 //
-// FIXES IN THIS VERSION
-//  1. Admin account is created / repaired automatically at startup
-//     from ADMIN_PHONE + ADMIN_PASSWORD_HASH (or ADMIN_PASSWORD),
-//     so the admin can always log in through the main login form.
-//  2. Frontend fallback route works on Express 4 AND Express 5
-//     (the old "/{*splat}" path crashes / never matches on Express 4).
-//  3. req.body is always an object (Express 5 leaves it undefined
-//     when a request has no body).
-//  4. Works with BOTH `password_hash` and the old `password` column.
-//  5. Reward approval is rolled back if crediting the wallet fails.
-//  6. Rate-limit maps are cleaned up (no slow memory growth).
-//  7. Optional TRUST_PROXY setting for hosts such as Render/Railway.
-//  8. Removed the unused "coin_rate" setting.
+//  - Auth (users + admin through the same login form)
+//  - Packages, wallet (coins + birr), transactions, team commissions, rewards
+//  - Daily "collect" of every active package's earnings (once / 24h)
+//  - Deposit + withdraw requests (admin approved), coin <-> birr exchange
+//  - P2P MARKET: instant trades from wallet balances, fee goes to the admin wallet
+//  - Admin panel API: users, packages, market, finance, settings
 //
-// All balances are virtual practice coins. No real-money
-// deposits, withdrawals or bank/Telebirr accounts exist.
+// System rate: 1000 coins = 100 birr (admins can change it).
+//
+// NOTE: every join uses attach() (no Supabase embedded selects), so the error
+// "Could not find a relationship between ... in the schema cache" cannot happen.
 // ============================================================
 
 import "dotenv/config";
@@ -31,7 +25,6 @@ import jwt from "jsonwebtoken";
 import { fileURLToPath } from "url";
 import { createClient } from "@supabase/supabase-js";
 
-// Helps on unstable connections to Cloudflare-hosted services.
 if (typeof net.setDefaultAutoSelectFamilyAttemptTimeout === "function") {
     net.setDefaultAutoSelectFamilyAttemptTimeout(2000);
 }
@@ -43,9 +36,23 @@ if (typeof net.setDefaultAutoSelectFamilyAttemptTimeout === "function") {
 const app = express();
 const PORT = Number(process.env.PORT || 5000);
 
-const MIN_PACKAGE_AMOUNT = 1;                 // practice coins
-const DEFAULT_STARTING_COINS = 1000;          // admin can change in settings
-const DEFAULT_REFERRAL_RATES = { A: 15, B: 2, C: 1 }; // percent, admin-adjustable
+const MIN_PACKAGE_AMOUNT = 1;
+const DEFAULT_STARTING_COINS = 1000;
+const DEFAULT_REFERRAL_RATES = { A: 15, B: 2, C: 1 };
+
+const P2P_METHODS = ["CBE", "BOA", "Telebirr"];
+const DEFAULT_P2P = { fee: 1, refPrice: 100, minPrice: 80, maxPrice: 130 };
+const DEFAULT_CHECKIN_COINS = 10;
+const DEFAULT_FINANCE = { minDeposit: 10, minWithdraw: 50 };
+const MAX_OPEN_OFFERS_PER_USER = 10;
+const DAY_MS = 24 * 3600 * 1000;
+
+// Shown in Wallet > Deposit until an administrator edits them.
+const DEFAULT_ACCOUNTS = [
+    { bank: "CBE", number: "1000676405058", name: "Trade Market" },
+    { bank: "BOA", number: "189018436", name: "Trade Market" },
+    { bank: "Telebirr", number: "0928151586", name: "Trade Market" }
+];
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -79,14 +86,12 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY, {
 
 app.disable("x-powered-by");
 if (process.env.TRUST_PROXY) {
-    // Set TRUST_PROXY=1 when the app runs behind a hosting proxy.
     app.set("trust proxy", Number(process.env.TRUST_PROXY) || 1);
 }
 app.use(cors({ origin: true, credentials: true }));
 app.use(express.json({ limit: "2mb" }));
 app.use(express.urlencoded({ extended: true, limit: "2mb" }));
 
-// FIX: Express 5 leaves req.body undefined when there is no body.
 app.use((req, res, next) => {
     if (!req.body || typeof req.body !== "object") req.body = {};
     next();
@@ -101,13 +106,13 @@ app.use((req, res, next) => {
     next();
 });
 
-// Basic API request limiter (per IP).
+// API limiter (per IP). The live P2P wave polls once per second.
 const requestCounts = new Map();
 app.use("/api", (req, res, next) => {
     const key = req.ip || "unknown";
     const now = Date.now();
     const windowMs = 60 * 1000;
-    const maxRequests = 180;
+    const maxRequests = 600;
     let record = requestCounts.get(key);
     if (!record || now - record.startedAt > windowMs) {
         record = { startedAt: now, count: 0 };
@@ -147,7 +152,6 @@ function loginLimiter(req, res, next) {
     next();
 }
 
-// FIX: clean old limiter records so the maps do not grow forever.
 setInterval(() => {
     const now = Date.now();
     for (const [k, v] of requestCounts) if (now - v.startedAt > 60 * 1000) requestCounts.delete(k);
@@ -217,8 +221,6 @@ function createUserToken(user) {
     );
 }
 
-// Admin token. `sub` is set when the admin is a database user,
-// so the same login form can open the admin panel directly.
 function createAdminToken(user = null) {
     return jwt.sign(
         { role: "admin", sub: user?.id || null, phone: user?.phone || null },
@@ -239,11 +241,19 @@ function safeUser(user) {
     };
 }
 
+// Joins rows with another table WITHOUT needing a foreign key in Supabase.
+async function attach(rows, { table, fk, as, cols = "id, name, phone, status" }) {
+    const list = Array.isArray(rows) ? rows : [];
+    const ids = [...new Set(list.map(r => r[fk]).filter(Boolean))];
+    if (!ids.length) return list.map(r => ({ ...r, [as]: null }));
+    const { data, error } = await supabase.from(table).select(cols).in("id", ids);
+    if (error) throw error;
+    const map = new Map((data || []).map(x => [x.id, x]));
+    return list.map(r => ({ ...r, [as]: map.get(r[fk]) || null }));
+}
+
 // ------------------------------------------------------------
 // PASSWORD HELPERS
-// Work with the new `password_hash` column AND an older
-// `password` column. A plain-text password typed by hand into
-// Supabase is accepted once and upgraded to a bcrypt hash.
 // ------------------------------------------------------------
 
 function storedPassword(user) {
@@ -258,7 +268,6 @@ async function checkPassword(user, plain) {
         return bcrypt.compare(plain, stored);
     }
 
-    // Plain-text value saved by hand: compare safely, then upgrade it.
     const a = Buffer.from(stored);
     const b = Buffer.from(String(plain));
     const same = a.length === b.length && crypto.timingSafeEqual(a, b);
@@ -283,11 +292,10 @@ function handleDatabaseError(res, error, fallback = "Database operation failed")
     return failure(res, error?.message || fallback, 500);
 }
 
-// Use inside catch blocks: AppError keeps its own status/message.
 function sendError(res, error, fallback = "Something went wrong.") {
     if (error instanceof AppError) return failure(res, error.message, error.status);
     console.error(fallback, error);
-    return failure(res, fallback, 500);
+    return failure(res, error?.message && error?.code ? `${fallback} (${error.message})` : fallback, 500);
 }
 
 async function logAudit(action, details = {}) {
@@ -319,7 +327,7 @@ async function notifyAdmins(title, message, relatedId = null) {
 }
 
 // ------------------------------------------------------------
-// PLATFORM SETTINGS (editable by admins)
+// PLATFORM SETTINGS
 // ------------------------------------------------------------
 
 async function getSetting(key, fallback = null) {
@@ -329,17 +337,63 @@ async function getSetting(key, fallback = null) {
     return data && data.value !== null && data.value !== undefined ? data.value : fallback;
 }
 
+async function setSetting(key, value) {
+    const { error } = await supabase.from("platform_settings")
+        .upsert({ key, value, updated_at: nowIso() }, { onConflict: "key" });
+    if (error) throw error;
+}
+
 async function getReferralRates() {
     const stored = await getSetting("referral_rates", null);
     const rates = { ...DEFAULT_REFERRAL_RATES, ...(stored && typeof stored === "object" ? stored : {}) };
     return { A: Number(rates.A), B: Number(rates.B), C: Number(rates.C) };
 }
 
+async function getP2PSettings() {
+    const stored = await getSetting("p2p_settings", null);
+    const s = { ...DEFAULT_P2P, ...(stored && typeof stored === "object" ? stored : {}) };
+    return {
+        fee: Number(s.fee),
+        refPrice: Number(s.refPrice),
+        minPrice: Number(s.minPrice),
+        maxPrice: Number(s.maxPrice)
+    };
+}
+
+async function getCheckinCoins() {
+    const v = Number(await getSetting("daily_checkin_coins", DEFAULT_CHECKIN_COINS));
+    return Number.isFinite(v) && v >= 0 ? v : DEFAULT_CHECKIN_COINS;
+}
+
+async function getPaymentAccounts() {
+    const list = await getSetting("payment_accounts", []);
+    return Array.isArray(list) && list.length ? list : DEFAULT_ACCOUNTS;
+}
+
+async function getFinanceSettings() {
+    const stored = await getSetting("finance_settings", null);
+    const s = { ...DEFAULT_FINANCE, ...(stored && typeof stored === "object" ? stored : {}) };
+    return { minDeposit: Number(s.minDeposit), minWithdraw: Number(s.minWithdraw) };
+}
+
+// birr paid for a number of coins at a price (birr per 1000 coins)
+function birrFor(coinsAmount, pricePer1000) {
+    return money(Number(coinsAmount) * Number(pricePer1000) / 1000);
+}
+
+// The admin account that receives the P2P market fee (first admin created).
+let feeAccountId = null;
+async function getFeeAccountId() {
+    if (feeAccountId) return feeAccountId;
+    const { data, error } = await supabase.from("users").select("id")
+        .eq("role", "admin").order("created_at", { ascending: true }).limit(1);
+    if (error) throw error;
+    feeAccountId = data?.[0]?.id || null;
+    return feeAccountId;
+}
+
 // ------------------------------------------------------------
 // ADMIN ACCOUNT BOOTSTRAP
-// Makes sure the administrator from .env exists in the users
-// table with role "admin". Without this, the main login form
-// says "Incorrect phone number or password" for the admin.
 // ------------------------------------------------------------
 
 async function ensureAdminAccount() {
@@ -377,6 +431,9 @@ async function ensureAdminAccount() {
         } else {
             console.log("Admin account ready for", phone);
         }
+        // make sure the admin has a wallet (it receives the market fees)
+        const { data: w } = await supabase.from("wallets").select("user_id").eq("user_id", existing.id).maybeSingle();
+        if (!w) await supabase.from("wallets").insert({ user_id: existing.id, balance: 0, created_at: nowIso() });
         return;
     }
 
@@ -407,29 +464,30 @@ async function ensureAdminAccount() {
 }
 
 // ------------------------------------------------------------
-// PRACTICE-COIN WALLET ENGINE
-// Compare-and-swap update so two requests cannot overwrite each
-// other. Every change is written to the transactions table.
+// WALLET ENGINE  (two balances: coins and birr)
 // ------------------------------------------------------------
 
-async function adjustWallet(userId, delta, type, description = "") {
+async function adjustBalance(userId, delta, type, description = "", currency = "coin") {
+    const column = currency === "birr" ? "birr_balance" : "balance";
+    const label = currency === "birr" ? "birr" : "practice coins";
     delta = money(delta);
-    for (let attempt = 0; attempt < 5; attempt++) {
+
+    for (let attempt = 0; attempt < 6; attempt++) {
         const { data: wallet, error } = await supabase
-            .from("wallets").select("balance").eq("user_id", userId).maybeSingle();
+            .from("wallets").select(column).eq("user_id", userId).maybeSingle();
         if (error) throw error;
         if (!wallet) throw new AppError("Wallet not found.", 404);
 
-        const current = money(wallet.balance || 0);
-        const next = money(current + delta);
-        if (next < 0) throw new AppError("Not enough practice coins.", 400);
+        const raw = wallet[column] ?? 0;
+        const next = money(money(raw) + delta);
+        if (next < 0) throw new AppError(`Not enough ${label}.`, 400);
 
         const { data: updated, error: updateError } = await supabase
             .from("wallets")
-            .update({ balance: next, updated_at: nowIso() })
+            .update({ [column]: next, updated_at: nowIso() })
             .eq("user_id", userId)
-            .eq("balance", wallet.balance)
-            .select("balance")
+            .eq(column, raw)
+            .select(column)
             .maybeSingle();
         if (updateError) throw updateError;
 
@@ -438,6 +496,7 @@ async function adjustWallet(userId, delta, type, description = "") {
                 user_id: userId,
                 type,
                 amount: delta,
+                currency: currency === "birr" ? "birr" : "coin",
                 status: "completed",
                 description,
                 created_at: nowIso()
@@ -449,7 +508,18 @@ async function adjustWallet(userId, delta, type, description = "") {
     throw new AppError("Wallet is busy. Please try again.", 409);
 }
 
-// Automatic rewards (e.g. new_member_reward, upgrade_reward).
+const adjustWallet = (userId, delta, type, description = "") =>
+    adjustBalance(userId, delta, type, description, "coin");
+const adjustBirr = (userId, delta, type, description = "") =>
+    adjustBalance(userId, delta, type, description, "birr");
+
+// Runs compensation steps (newest first) after a failed multi-step operation.
+async function runUndo(undo) {
+    for (const step of undo.reverse()) {
+        try { await step(); } catch (e) { console.error("Undo step failed:", e.message); }
+    }
+}
+
 async function grantAutomaticReward(userId, type, note = "") {
     const { data: config, error: configError } = await supabase
         .from("reward_configs").select("*")
@@ -543,8 +613,7 @@ app.get("/api/health", async (req, res) => {
 });
 
 // ------------------------------------------------------------
-// PUBLIC SETTINGS (customer service + channel links)
-// Admins edit these (PUT /api/admin/settings).
+// PUBLIC SETTINGS
 // ------------------------------------------------------------
 
 app.get("/api/public-settings", async (req, res) => {
@@ -570,7 +639,7 @@ app.get("/api/public-settings", async (req, res) => {
 });
 
 // ------------------------------------------------------------
-// USER REGISTRATION  (POST /api/auth/register)
+// REGISTRATION
 // ------------------------------------------------------------
 
 app.post("/api/auth/register", async (req, res) => {
@@ -616,7 +685,7 @@ app.post("/api/auth/register", async (req, res) => {
             .insert({
                 name, phone,
                 password_hash: passwordHash,
-                password: passwordHash,          // old NOT NULL column
+                password: passwordHash,
                 referral_code: referralCode,
                 referred_by: referredBy,
                 role: "user",
@@ -627,7 +696,6 @@ app.post("/api/auth/register", async (req, res) => {
             .single();
         if (insertError) return handleDatabaseError(res, insertError);
 
-        // Wallet starts with the admin-configured practice coins.
         const startingCoins = money(Number(await getSetting("starting_coins", DEFAULT_STARTING_COINS)) || 0);
         const { error: walletError } = await supabase.from("wallets").insert({
             user_id: user.id, balance: 0, created_at: nowIso()
@@ -666,9 +734,7 @@ app.post("/api/auth/register", async (req, res) => {
 });
 
 // ------------------------------------------------------------
-// UNIFIED LOGIN  (POST /api/auth/login)
-// Admin accounts receive an ADMIN token and role "admin", so the
-// frontend opens the Admin Panel. Normal users get the user app.
+// UNIFIED LOGIN
 // ------------------------------------------------------------
 
 app.post("/api/auth/login", loginLimiter, async (req, res) => {
@@ -715,7 +781,6 @@ app.post("/api/auth/login", loginLimiter, async (req, res) => {
 
 app.get("/api/auth/me", requireUser, (req, res) => success(res, { user: safeUser(req.user) }));
 
-// Optional environment-based admin login (kept from the old code).
 app.post("/api/admin/login", loginLimiter, async (req, res) => {
     try {
         if (!ADMIN_USERNAME || !ADMIN_PASSWORD_HASH) {
@@ -765,7 +830,7 @@ app.put("/api/profile", requireUser, async (req, res) => {
 });
 
 // ------------------------------------------------------------
-// WALLET (practice coins) + DASHBOARD + TRANSACTIONS
+// WALLET + DASHBOARD + TRANSACTIONS + NOTIFICATIONS
 // ------------------------------------------------------------
 
 app.get("/api/wallet", requireUser, async (req, res) => {
@@ -774,7 +839,12 @@ app.get("/api/wallet", requireUser, async (req, res) => {
             .from("wallets").select("*").eq("user_id", req.user.id).maybeSingle();
         if (error) return handleDatabaseError(res, error);
         const balance = Number(wallet?.balance || 0);
-        return success(res, { balance, wallet: { ...(wallet || {}), balance } });
+        const birr = Number(wallet?.birr_balance || 0);
+        const p2p = await getP2PSettings();
+        return success(res, {
+            balance, birr_balance: birr, rate: p2p.refPrice,
+            wallet: { ...(wallet || {}), balance, birr_balance: birr }
+        });
     } catch (error) {
         return sendError(res, error, "Could not load wallet.");
     }
@@ -795,7 +865,7 @@ app.get("/api/transactions", requireUser, async (req, res) => {
 app.get("/api/dashboard", requireUser, async (req, res) => {
     try {
         const [wallet, packages, referrals, transactions] = await Promise.all([
-            supabase.from("wallets").select("balance").eq("user_id", req.user.id).maybeSingle(),
+            supabase.from("wallets").select("*").eq("user_id", req.user.id).maybeSingle(),
             supabase.from("user_packages").select("id", { count: "exact", head: true })
                 .eq("user_id", req.user.id).eq("status", "active"),
             supabase.from("users").select("id", { count: "exact", head: true })
@@ -808,6 +878,7 @@ app.get("/api/dashboard", requireUser, async (req, res) => {
         }
         return success(res, {
             balance: Number(wallet.data?.balance || 0),
+            birr_balance: Number(wallet.data?.birr_balance || 0),
             packages: packages.count || 0,
             orders: 0,
             referrals: referrals.count || 0,
@@ -826,7 +897,54 @@ app.get("/api/notifications", requireUser, async (req, res) => {
 });
 
 // ------------------------------------------------------------
-// PACKAGES (practice coins; admins create and schedule them)
+// DAILY CHECK-IN (flat bonus set by admins, once / 24h)
+// ------------------------------------------------------------
+
+const checkinLocks = new Set();
+
+app.get("/api/checkin-status", requireUser, async (req, res) => {
+    try {
+        const { data, error } = await supabase.from("transactions").select("created_at")
+            .eq("user_id", req.user.id).eq("type", "daily_checkin")
+            .order("created_at", { ascending: false }).limit(1);
+        if (error) return handleDatabaseError(res, error);
+        const last = data?.[0]?.created_at ? new Date(data[0].created_at).getTime() : 0;
+        return success(res, {
+            next_at: last ? last + DAY_MS : 0,
+            amount: await getCheckinCoins()
+        });
+    } catch (error) {
+        return sendError(res, error, "Could not load check-in status.");
+    }
+});
+
+app.post("/api/rewards/daily-checkin", requireUser, async (req, res) => {
+    if (checkinLocks.has(req.user.id)) return failure(res, "Please wait a moment.", 429);
+    checkinLocks.add(req.user.id);
+    try {
+        const amount = await getCheckinCoins();
+        if (amount <= 0) return failure(res, "Daily check-in is currently disabled.");
+
+        const { data, error } = await supabase.from("transactions").select("created_at")
+            .eq("user_id", req.user.id).eq("type", "daily_checkin")
+            .order("created_at", { ascending: false }).limit(1);
+        if (error) return handleDatabaseError(res, error);
+        const last = data?.[0]?.created_at ? new Date(data[0].created_at).getTime() : 0;
+        if (last && last + DAY_MS > Date.now()) {
+            return failure(res, "You already checked in. Come back after 24 hours.", 429);
+        }
+
+        const balance = await adjustWallet(req.user.id, amount, "daily_checkin", "Daily check-in practice coins");
+        return success(res, { balance, amount }, `You collected ${amount} practice coins.`);
+    } catch (error) {
+        return sendError(res, error, "Could not complete check-in.");
+    } finally {
+        checkinLocks.delete(req.user.id);
+    }
+});
+
+// ------------------------------------------------------------
+// PACKAGES
 // ------------------------------------------------------------
 
 function formatPackage(pkg) {
@@ -848,6 +966,23 @@ function packageIsAvailable(pkg, now = Date.now()) {
            (!pkg.ends_at || new Date(pkg.ends_at).getTime() > now);
 }
 
+// How much a purchased package pays per day and when it can next be collected.
+function collectInfo(up) {
+    const rate = Number(up.packages?.daily_reward_rate || 0);
+    const amount = money(Number(up.amount || 0) * rate / 100);
+    const start = new Date(up.starts_at || up.created_at).getTime();
+    const last = up.last_collected_at ? new Date(up.last_collected_at).getTime() : 0;
+    const endsAt = up.ends_at ? new Date(up.ends_at).getTime() : Infinity;
+    const nextAt = (last || start) + DAY_MS;
+    const active = String(up.status || "active") === "active";
+    return {
+        daily_amount: amount,
+        next_collect_at: nextAt,
+        ready: active && amount > 0 && nextAt <= Date.now() && last < endsAt,
+        finished: active && last >= endsAt
+    };
+}
+
 app.get("/api/packages", requireUser, async (req, res) => {
     try {
         const { data, error } = await supabase.from("packages").select("*")
@@ -865,17 +1000,97 @@ app.get("/api/packages", requireUser, async (req, res) => {
 app.get("/api/packages/my", requireUser, async (req, res) => {
     try {
         const { data, error } = await supabase.from("user_packages")
-            .select("*, packages(*)").eq("user_id", req.user.id)
+            .select("*").eq("user_id", req.user.id)
             .order("created_at", { ascending: false });
         if (error) return handleDatabaseError(res, error);
-        return success(res, { packages: data || [] });
+        const rows = await attach(data || [], { table: "packages", fk: "package_id", as: "packages", cols: "*" });
+        return success(res, { packages: rows.map(r => ({ ...r, ...collectInfo(r) })) });
     } catch (error) {
         return sendError(res, error, "Could not load your packages.");
     }
 });
 
-// Pays A/B/C upline commissions (practice coins) on the buyer's
-// FIRST package purchase. Rates come from platform settings.
+// ---- collect package earnings (once every 24 hours per package) ----
+
+async function loadCollectable(userId) {
+    const { data, error } = await supabase.from("user_packages")
+        .select("*").eq("user_id", userId).eq("status", "active");
+    if (error) throw error;
+    const rows = await attach(data || [], { table: "packages", fk: "package_id", as: "packages", cols: "id, name, daily_reward_rate" });
+    const items = [];
+    for (const up of rows) {
+        const info = collectInfo(up);
+        if (info.finished) {
+            await supabase.from("user_packages").update({ status: "completed" })
+                .eq("id", up.id).eq("status", "active");
+            continue;
+        }
+        items.push({ up, ...info });
+    }
+    return items;
+}
+
+app.get("/api/packages/collect-status", requireUser, async (req, res) => {
+    try {
+        const items = await loadCollectable(req.user.id);
+        const ready = items.filter(i => i.ready);
+        const waiting = items.filter(i => !i.ready && i.daily_amount > 0).map(i => i.next_collect_at);
+        return success(res, {
+            active_count: items.length,
+            ready_count: ready.length,
+            ready_amount: money(ready.reduce((s, i) => s + i.daily_amount, 0)),
+            per_day: money(items.reduce((s, i) => s + i.daily_amount, 0)),
+            next_at: waiting.length ? Math.min(...waiting) : 0
+        });
+    } catch (error) {
+        return sendError(res, error, "Could not load collect status.");
+    }
+});
+
+const collectLocks = new Set();
+
+app.post("/api/packages/collect", requireUser, async (req, res) => {
+    if (collectLocks.has(req.user.id)) return failure(res, "Please wait a moment.", 429);
+    collectLocks.add(req.user.id);
+    try {
+        const items = (await loadCollectable(req.user.id)).filter(i => i.ready);
+        if (!items.length) {
+            return failure(res, "Nothing to collect yet. Each package can be collected once every 24 hours.");
+        }
+
+        let total = 0, count = 0;
+        for (const item of items) {
+            const previous = item.up.last_collected_at;
+            let claim = supabase.from("user_packages")
+                .update({ last_collected_at: nowIso() })
+                .eq("id", item.up.id).eq("status", "active");
+            claim = previous ? claim.eq("last_collected_at", previous) : claim.is("last_collected_at", null);
+            const { data: claimed, error } = await claim.select("id").maybeSingle();
+            if (error) throw error;
+            if (!claimed) continue; // collected in another tab
+
+            try {
+                await adjustWallet(req.user.id, item.daily_amount, "package_collect",
+                    `Daily earnings: ${item.up.packages?.name || "package"}`);
+            } catch (walletError) {
+                await supabase.from("user_packages").update({ last_collected_at: previous || null }).eq("id", item.up.id);
+                throw walletError;
+            }
+            total = money(total + item.daily_amount);
+            count += 1;
+        }
+        if (!count) return failure(res, "Nothing to collect yet.");
+
+        const { data: wallet } = await supabase.from("wallets").select("balance").eq("user_id", req.user.id).maybeSingle();
+        return success(res, { amount: total, packages: count, balance: Number(wallet?.balance || 0) },
+            `You collected ${total} coins from ${count} package(s).`);
+    } catch (error) {
+        return sendError(res, error, "Could not collect earnings.");
+    } finally {
+        collectLocks.delete(req.user.id);
+    }
+});
+
 async function payFirstPurchaseCommissions(buyer, baseAmount) {
     const rates = await getReferralRates();
     const levelRates = [rates.A, rates.B, rates.C];
@@ -982,9 +1197,7 @@ app.post("/api/packages/purchase", requireUser, purchasePackageHandler);
 app.post("/api/packages/:id/purchase", requireUser, purchasePackageHandler);
 
 // ------------------------------------------------------------
-// REFERRAL TEAM  (GET /api/referrals/me  and  /api/referrals)
-// Level A = direct invites, B = their invites, C = third level.
-// "Active" = the member has activated at least one package.
+// REFERRAL TEAM
 // ------------------------------------------------------------
 
 async function buildTeam(rootUserId) {
@@ -1077,9 +1290,7 @@ app.get("/api/referrals/me", requireUser, referralHandler);
 app.get("/api/referrals", requireUser, referralHandler);
 
 // ------------------------------------------------------------
-// PASSWORD RESET REQUESTS (user asks, admin sets a new password)
-// Passwords are stored as one-way hashes, so nobody (including
-// admins) can read a password. Admins reset it instead.
+// PASSWORD RESET REQUESTS
 // ------------------------------------------------------------
 
 app.post("/api/auth/forgot-password", async (req, res) => {
@@ -1094,7 +1305,6 @@ app.post("/api/auth/forgot-password", async (req, res) => {
             .select("id, name, phone, role").eq("phone", phone).maybeSingle();
         if (error) return handleDatabaseError(res, error);
 
-        // Same answer whether or not the account exists.
         const generic = "Request submitted. An administrator will review it.";
         if (!user || user.role === "admin" ||
             String(user.name || "").trim().toLowerCase() !== name.toLowerCase()) {
@@ -1155,9 +1365,6 @@ app.post("/api/admin/password-requests/resolve", requireAdmin, async (req, res) 
 
 // ------------------------------------------------------------
 // USER REWARDS
-// Types: team_reward, new_member_reward, upgrade_reward,
-// meeting_reward, salary. Amounts are set by admins.
-// new_member_reward and upgrade_reward can be auto-approved.
 // ------------------------------------------------------------
 
 const REWARD_TYPES = ["team_reward", "new_member_reward", "upgrade_reward", "meeting_reward", "salary"];
@@ -1220,35 +1427,552 @@ app.post("/api/rewards/request", requireUser, async (req, res) => {
 });
 
 // ============================================================
+// FINANCE (user side): deposit, withdraw, coin <-> birr exchange
+//
+//  - Deposit: user pays an admin account outside the app, then submits
+//    the amount + transaction reference. An admin approves it and the
+//    birr is added to the user's birr balance.
+//  - Withdraw: birr only. The amount is held at once; an admin pays it
+//    out and marks it paid (or rejects it and the birr is returned).
+//  - Coins cannot be withdrawn. They must first be exchanged to birr
+//    (system rate: 1000 coins = 100 birr by default).
+// ============================================================
+
+app.get("/api/finance/info", requireUser, async (req, res) => {
+    try {
+        const [wallet, accounts, settings, p2p, deposits, withdrawals] = await Promise.all([
+            supabase.from("wallets").select("*").eq("user_id", req.user.id).maybeSingle(),
+            getPaymentAccounts(),
+            getFinanceSettings(),
+            getP2PSettings(),
+            supabase.from("deposit_requests").select("*").eq("user_id", req.user.id)
+                .order("created_at", { ascending: false }).limit(30),
+            supabase.from("withdraw_requests").select("*").eq("user_id", req.user.id)
+                .order("created_at", { ascending: false }).limit(30)
+        ]);
+        for (const r of [wallet, deposits, withdrawals]) {
+            if (r.error) return handleDatabaseError(res, r.error);
+        }
+        return success(res, {
+            balance: Number(wallet.data?.balance || 0),
+            birr_balance: Number(wallet.data?.birr_balance || 0),
+            rate: p2p.refPrice,
+            accounts: accounts.map(a => ({
+                bank: cleanText(a.bank, 60), number: cleanText(a.number, 60), name: cleanText(a.name, 100)
+            })),
+            methods: P2P_METHODS,
+            min_deposit: settings.minDeposit,
+            min_withdraw: settings.minWithdraw,
+            deposits: deposits.data || [],
+            withdrawals: withdrawals.data || []
+        });
+    } catch (error) {
+        return sendError(res, error, "Could not load wallet information.");
+    }
+});
+
+app.post("/api/finance/deposit", requireUser, async (req, res) => {
+    try {
+        const amount = money(req.body.amount);
+        const method = cleanText(req.body.method, 60);
+        const reference = cleanText(req.body.reference, 80);
+        const senderName = cleanText(req.body.sender_name, 100);
+
+        const [accounts, settings] = await Promise.all([getPaymentAccounts(), getFinanceSettings()]);
+        const allowed = accounts.map(a => String(a.bank || "").toLowerCase());
+        if (!allowed.includes(method.toLowerCase())) return failure(res, "Choose a valid payment method.");
+        if (!validAmount(amount) || amount < settings.minDeposit) {
+            return failure(res, `Minimum deposit is ${settings.minDeposit} birr.`);
+        }
+        if (!reference) return failure(res, "Enter the transaction reference or the sender account number.");
+
+        const { data: dup, error: dupError } = await supabase.from("deposit_requests").select("id")
+            .eq("reference", reference).in("status", ["pending", "approved"]).limit(1);
+        if (dupError) return handleDatabaseError(res, dupError);
+        if (dup?.length) return failure(res, "This transaction reference was already submitted.", 409);
+
+        const { count, error: countError } = await supabase.from("deposit_requests")
+            .select("id", { count: "exact", head: true }).eq("user_id", req.user.id).eq("status", "pending");
+        if (countError) return handleDatabaseError(res, countError);
+        if ((count || 0) >= 5) return failure(res, "You already have 5 pending deposits. Please wait for approval.");
+
+        const { data, error } = await supabase.from("deposit_requests").insert({
+            user_id: req.user.id, amount, method, reference, sender_name: senderName,
+            status: "pending", created_at: nowIso()
+        }).select("id").single();
+        if (error) return handleDatabaseError(res, error);
+
+        await notifyAdmins("New deposit request",
+            `${req.user.name || req.user.phone} deposited ${amount} birr via ${method} (ref ${reference}).`, data.id);
+        return success(res, {}, "Deposit submitted. An administrator will confirm it soon.", 201);
+    } catch (error) {
+        return sendError(res, error, "Could not submit deposit.");
+    }
+});
+
+app.post("/api/finance/withdraw", requireUser, async (req, res) => {
+    let held = 0;
+    try {
+        const amount = money(req.body.amount);
+        const method = cleanText(req.body.method, 20);
+        const accountNumber = cleanText(req.body.account_number, 60);
+        const accountName = cleanText(req.body.account_name, 100);
+        const settings = await getFinanceSettings();
+
+        if (!P2P_METHODS.includes(method)) return failure(res, "Choose CBE, BOA or Telebirr.");
+        if (!validAmount(amount) || amount < settings.minWithdraw) {
+            return failure(res, `Minimum withdrawal is ${settings.minWithdraw} birr.`);
+        }
+        if (!accountNumber || !accountName) return failure(res, "Enter your account number and account name.");
+
+        await adjustBirr(req.user.id, -amount, "withdraw", `Withdrawal request via ${method}`);
+        held = amount;
+
+        const { data, error } = await supabase.from("withdraw_requests").insert({
+            user_id: req.user.id, amount, method,
+            account_number: accountNumber, account_name: accountName,
+            status: "pending", created_at: nowIso()
+        }).select("id").single();
+        if (error) {
+            await adjustBirr(req.user.id, held, "withdraw_refund", "Withdrawal failed: birr returned").catch(() => {});
+            return handleDatabaseError(res, error);
+        }
+
+        await notifyAdmins("New withdrawal request",
+            `${req.user.name || req.user.phone} wants ${amount} birr via ${method}.`, data.id);
+        return success(res, {}, "Withdrawal requested. Your birr is held until an administrator pays it.", 201);
+    } catch (error) {
+        return sendError(res, error, "Could not request withdrawal.");
+    }
+});
+
+// System exchange at the reference rate (no fee).
+app.post("/api/finance/exchange", requireUser, async (req, res) => {
+    const undo = [];
+    try {
+        const direction = req.body.direction === "birr_to_coins" ? "birr_to_coins" : "coins_to_birr";
+        const amount = money(req.body.amount);
+        if (!validAmount(amount)) return failure(res, "Enter an amount.");
+        const { refPrice } = await getP2PSettings();
+
+        if (direction === "coins_to_birr") {
+            const birr = birrFor(amount, refPrice);
+            if (birr <= 0) return failure(res, "Amount is too small.");
+            await adjustWallet(req.user.id, -amount, "exchange", `Exchanged ${amount} coins to ${birr} birr`);
+            undo.push(() => adjustWallet(req.user.id, amount, "refund", "Exchange failed: coins returned"));
+            await adjustBirr(req.user.id, birr, "exchange", `Exchanged ${amount} coins to ${birr} birr`);
+            return success(res, { coins: amount, birr }, `Exchanged ${amount} coins for ${birr} birr.`);
+        }
+
+        const coinsAmount = money(amount * 1000 / refPrice);
+        if (coinsAmount <= 0) return failure(res, "Amount is too small.");
+        await adjustBirr(req.user.id, -amount, "exchange", `Exchanged ${amount} birr to ${coinsAmount} coins`);
+        undo.push(() => adjustBirr(req.user.id, amount, "refund", "Exchange failed: birr returned"));
+        await adjustWallet(req.user.id, coinsAmount, "exchange", `Exchanged ${amount} birr to ${coinsAmount} coins`);
+        return success(res, { coins: coinsAmount, birr: amount }, `Exchanged ${amount} birr for ${coinsAmount} coins.`);
+    } catch (error) {
+        await runUndo(undo);
+        return sendError(res, error, "Could not exchange.");
+    }
+});
+
+// ============================================================
+// P2P MARKET (user side)
+//
+//  - SELL offer: the seller's coins are locked when the offer is posted.
+//  - BUY offer: the buyer's birr (coins x price) is locked when posted.
+//  - Anyone can answer an offer. The trade is instant:
+//      buyer pays birr -> seller gets the birr -> buyer gets the coins
+//      minus the market fee (taken from the coins the buyer receives).
+//  - The fee is credited to the admin wallet (the platform commission).
+//  - Cancelling an offer returns what is still locked.
+// ============================================================
+
+// Atomically takes `coins` from an offer. Returns the birr value of the take.
+async function claimOfferCoins(offerId, coins) {
+    for (let attempt = 0; attempt < 6; attempt++) {
+        const { data: offer, error } = await supabase.from("p2p_offers")
+            .select("*").eq("id", offerId).maybeSingle();
+        if (error) throw error;
+        if (!offer || offer.status !== "open") throw new AppError("This offer is no longer available.", 404);
+
+        const remaining = money(offer.remaining);
+        if (coins > remaining) throw new AppError("Not enough coins left in this offer.");
+        if (coins < Number(offer.min_coins || 1) && coins !== remaining) {
+            throw new AppError(`Minimum per trade is ${offer.min_coins} coins.`);
+        }
+
+        const next = money(remaining - coins);
+        const lockedBirr = money(offer.locked_birr || 0);
+        let birr = birrFor(coins, offer.price_per_1000);
+        let nextLocked = lockedBirr;
+        if (offer.side === "buy") {
+            birr = next <= 0 ? lockedBirr : Math.min(lockedBirr, birr);
+            nextLocked = money(lockedBirr - birr);
+        }
+
+        const patch = { remaining: next, status: next <= 0 ? "closed" : "open", updated_at: nowIso() };
+        if (offer.side === "buy") patch.locked_birr = nextLocked;
+
+        const { data: updated, error: updateError } = await supabase.from("p2p_offers")
+            .update(patch).eq("id", offerId).eq("status", "open").eq("remaining", offer.remaining)
+            .select("id").maybeSingle();
+        if (updateError) throw updateError;
+        if (updated) return { offer, birr };
+    }
+    throw new AppError("This offer is busy. Please try again.", 409);
+}
+
+// Puts coins/birr back into an offer after a failed trade.
+async function restoreOffer(offerId, coins, birr) {
+    for (let attempt = 0; attempt < 6; attempt++) {
+        const { data: offer } = await supabase.from("p2p_offers")
+            .select("id, side, remaining, locked_birr, status").eq("id", offerId).maybeSingle();
+        if (!offer || !["open", "closed"].includes(offer.status)) return;
+        const patch = { remaining: money(Number(offer.remaining) + coins), status: "open", updated_at: nowIso() };
+        if (offer.side === "buy") patch.locked_birr = money(Number(offer.locked_birr || 0) + birr);
+        const { data: updated } = await supabase.from("p2p_offers")
+            .update(patch).eq("id", offerId).eq("remaining", offer.remaining)
+            .in("status", ["open", "closed"]).select("id").maybeSingle();
+        if (updated) return;
+    }
+}
+
+// Cancels an offer and gives back whatever is still locked.
+async function refundOffer(offerId, ownerId = null) {
+    let q = supabase.from("p2p_offers")
+        .update({ status: "cancelled", updated_at: nowIso() })
+        .eq("id", offerId).eq("status", "open");
+    if (ownerId) q = q.eq("user_id", ownerId);
+    const { data: offer, error } = await q.select("*").maybeSingle();
+    if (error) throw error;
+    if (!offer) throw new AppError("Offer not found or already closed.", 404);
+
+    try {
+        if (offer.side === "sell" && Number(offer.remaining) > 0) {
+            await adjustWallet(offer.user_id, Number(offer.remaining), "p2p_refund",
+                "P2P sell offer cancelled: coins returned");
+        }
+        if (offer.side === "buy" && Number(offer.locked_birr || 0) > 0) {
+            await adjustBirr(offer.user_id, Number(offer.locked_birr), "p2p_refund",
+                "P2P buy offer cancelled: birr returned");
+        }
+    } catch (walletError) {
+        await supabase.from("p2p_offers").update({ status: "open", updated_at: nowIso() }).eq("id", offer.id);
+        throw walletError;
+    }
+    return offer;
+}
+
+app.get("/api/p2p/me", requireUser, async (req, res) => {
+    try {
+        const [{ data: wallet, error }, settings] = await Promise.all([
+            supabase.from("wallets").select("*").eq("user_id", req.user.id).maybeSingle(),
+            getP2PSettings()
+        ]);
+        if (error) return handleDatabaseError(res, error);
+        return success(res, {
+            market_balance: Number(wallet?.balance || 0),
+            birr_balance: Number(wallet?.birr_balance || 0),
+            settings
+        });
+    } catch (error) {
+        return sendError(res, error, "Could not load market info.");
+    }
+});
+
+app.get("/api/p2p/offers", requireUser, async (req, res) => {
+    try {
+        const side = req.query.side === "buy" ? "buy" : "sell";
+        const q = cleanText(req.query.q, 60).toLowerCase();
+
+        const { data, error } = await supabase.from("p2p_offers")
+            .select("id, user_id, side, remaining, price_per_1000, min_coins")
+            .eq("status", "open").eq("side", side).gt("remaining", 0).limit(300);
+        if (error) return handleDatabaseError(res, error);
+
+        const rows = await attach(data || [], { table: "users", fk: "user_id", as: "users", cols: "id, name, status" });
+        let list = rows.filter(o => !isBlockedStatus(o.users?.status));
+        if (q) {
+            list = list.filter(o =>
+                String(o.users?.name || "").toLowerCase().includes(q) ||
+                String(o.remaining).includes(q) ||
+                String(o.price_per_1000).includes(q));
+        }
+        list.sort((a, b) => side === "sell"
+            ? Number(a.price_per_1000) - Number(b.price_per_1000)
+            : Number(b.price_per_1000) - Number(a.price_per_1000));
+
+        return success(res, {
+            offers: list.map(o => ({
+                id: o.id,
+                user: o.users?.name || "Trader",
+                side: o.side,
+                remaining: Number(o.remaining),
+                price_per_1000: Number(o.price_per_1000),
+                min_coins: Number(o.min_coins || 1),
+                mine: o.user_id === req.user.id
+            }))
+        });
+    } catch (error) {
+        return sendError(res, error, "Could not load offers.");
+    }
+});
+
+app.post("/api/p2p/offers", requireUser, async (req, res) => {
+    const undo = [];
+    try {
+        const side = req.body.side === "buy" ? "buy" : req.body.side === "sell" ? "sell" : "";
+        const coinsAmount = money(req.body.coins);
+        const price = Number(req.body.price_per_1000);
+        const minCoins = money(req.body.min_coins || 1);
+        const settings = await getP2PSettings();
+
+        if (!side) return failure(res, "Choose buy or sell.");
+        if (!validAmount(coinsAmount) || coinsAmount < 1) return failure(res, "Enter at least 1 coin.");
+        if (!Number.isFinite(price) || price < settings.minPrice || price > settings.maxPrice) {
+            return failure(res, `Price must be between ${settings.minPrice} and ${settings.maxPrice} birr per 1000 coins.`);
+        }
+        if (!(minCoins >= 1) || minCoins > coinsAmount) {
+            return failure(res, "Minimum per trade must be between 1 and your coin amount.");
+        }
+
+        const { count, error: countError } = await supabase.from("p2p_offers")
+            .select("id", { count: "exact", head: true })
+            .eq("user_id", req.user.id).eq("status", "open");
+        if (countError) return handleDatabaseError(res, countError);
+        if ((count || 0) >= MAX_OPEN_OFFERS_PER_USER) {
+            return failure(res, `You can have at most ${MAX_OPEN_OFFERS_PER_USER} open offers.`);
+        }
+
+        let lockedBirr = 0;
+        if (side === "sell") {
+            await adjustWallet(req.user.id, -coinsAmount, "p2p_escrow", "P2P sell offer: coins locked");
+            undo.push(() => adjustWallet(req.user.id, coinsAmount, "p2p_refund", "P2P offer failed: coins returned"));
+        } else {
+            lockedBirr = birrFor(coinsAmount, price);
+            await adjustBirr(req.user.id, -lockedBirr, "p2p_escrow", "P2P buy offer: birr locked");
+            undo.push(() => adjustBirr(req.user.id, lockedBirr, "p2p_refund", "P2P offer failed: birr returned"));
+        }
+
+        const { data: offer, error } = await supabase.from("p2p_offers").insert({
+            user_id: req.user.id, side,
+            coins: coinsAmount, remaining: coinsAmount,
+            price_per_1000: money(price), min_coins: minCoins,
+            method: "Wallet", account: "",
+            locked_birr: lockedBirr,
+            status: "open", created_at: nowIso()
+        }).select("id").single();
+        if (error) {
+            await runUndo(undo);
+            return handleDatabaseError(res, error);
+        }
+        depthCache.at = 0; // wave updates immediately
+        return success(res, { offer }, "Offer posted.", 201);
+    } catch (error) {
+        await runUndo(undo);
+        return sendError(res, error, "Could not post offer.");
+    }
+});
+
+app.post("/api/p2p/offers/:id/cancel", requireUser, async (req, res) => {
+    try {
+        await refundOffer(cleanText(req.params.id, 100), req.user.id);
+        depthCache.at = 0;
+        return success(res, {}, "Offer cancelled.");
+    } catch (error) {
+        return sendError(res, error, "Could not cancel offer.");
+    }
+});
+
+// Answer someone's offer: instant trade from wallet balances.
+app.post("/api/p2p/offers/:id/trade", requireUser, async (req, res) => {
+    const undo = [];
+    try {
+        const offerId = cleanText(req.params.id, 100);
+        const coinsAmount = money(req.body.coins);
+        if (!validAmount(coinsAmount)) return failure(res, "Enter the number of coins.");
+
+        const { data: offerRow, error: oe } = await supabase.from("p2p_offers")
+            .select("*").eq("id", offerId).maybeSingle();
+        if (oe) return handleDatabaseError(res, oe);
+        if (!offerRow || offerRow.status !== "open") return failure(res, "This offer is no longer available.", 404);
+        if (offerRow.user_id === req.user.id) return failure(res, "You cannot trade with your own offer.");
+        const [offer] = await attach([offerRow], { table: "users", fk: "user_id", as: "users", cols: "id, name, status" });
+        if (isBlockedStatus(offer.users?.status)) return failure(res, "This trader is unavailable.", 403);
+
+        const settings = await getP2PSettings();
+        const feeCoins = money(coinsAmount * settings.fee / 100);
+        const netCoins = money(coinsAmount - feeCoins);
+
+        const buyerId = offer.side === "sell" ? req.user.id : offer.user_id;
+        const sellerId = offer.side === "sell" ? offer.user_id : req.user.id;
+
+        // 1) take the coins from the offer
+        const claim = await claimOfferCoins(offerId, coinsAmount);
+        const birr = claim.birr;
+        undo.push(() => restoreOffer(offerId, coinsAmount, claim.offer.side === "buy" ? birr : 0));
+
+        if (offer.side === "sell") {
+            // 2a) I am the buyer: my birr pays the seller (seller's coins are already locked)
+            await adjustBirr(buyerId, -birr, "p2p_buy", `P2P purchase: ${coinsAmount} coins for ${birr} birr`);
+            undo.push(() => adjustBirr(buyerId, birr, "p2p_refund", "P2P trade failed: birr returned"));
+            await adjustBirr(sellerId, birr, "p2p_sell", `P2P sale: ${coinsAmount} coins for ${birr} birr`);
+            undo.push(() => adjustBirr(sellerId, -birr, "p2p_refund", "P2P trade failed: birr removed"));
+        } else {
+            // 2b) I am the seller: my coins are taken (buyer's birr is already locked)
+            await adjustWallet(sellerId, -coinsAmount, "p2p_sell", `P2P sale: ${coinsAmount} coins for ${birr} birr`);
+            undo.push(() => adjustWallet(sellerId, coinsAmount, "p2p_refund", "P2P trade failed: coins returned"));
+            await adjustBirr(sellerId, birr, "p2p_sell", `P2P sale: ${coinsAmount} coins for ${birr} birr`);
+            undo.push(() => adjustBirr(sellerId, -birr, "p2p_refund", "P2P trade failed: birr removed"));
+        }
+
+        // 3) buyer receives the coins minus the fee
+        await adjustWallet(buyerId, netCoins, "p2p_buy", `P2P purchase: ${coinsAmount} coins (fee ${feeCoins})`);
+        undo.push(() => adjustWallet(buyerId, -netCoins, "p2p_refund", "P2P trade failed: coins removed"));
+
+        // 4) record the trade
+        const { data: trade, error: te } = await supabase.from("p2p_trades").insert({
+            offer_id: offerId,
+            buyer_id: buyerId, seller_id: sellerId,
+            coins: coinsAmount, birr, fee_coins: feeCoins,
+            price_per_1000: Number(offer.price_per_1000), method: "Wallet",
+            seller_account: "",
+            status: "completed",
+            completed_at: nowIso(), expires_at: nowIso(), created_at: nowIso()
+        }).select("id").single();
+        if (te) throw te;
+
+        // 5) the market fee (commission) goes to the platform's admin wallet
+        if (feeCoins > 0) {
+            try {
+                const feeId = await getFeeAccountId();
+                if (feeId) await adjustWallet(feeId, feeCoins, "p2p_fee", `Market fee from trade ${trade.id}`);
+            } catch (feeError) {
+                console.error("Fee credit failed:", feeError.message);
+            }
+        }
+
+        depthCache.at = 0; // wave updates immediately
+        await notifyUser(offer.user_id, "P2P trade completed",
+            offer.side === "sell"
+                ? `You sold ${coinsAmount} coins and received ${birr} birr.`
+                : `You bought ${netCoins} coins for ${birr} birr (fee ${feeCoins} coins).`);
+        return success(res, { trade, coins: netCoins, birr, fee_coins: feeCoins }, "Trade completed.", 201);
+    } catch (error) {
+        await runUndo(undo);
+        return sendError(res, error, "Could not complete trade.");
+    }
+});
+
+app.get("/api/p2p/trades", requireUser, async (req, res) => {
+    try {
+        const me = req.user.id;
+        const { data, error } = await supabase.from("p2p_trades").select("*")
+            .or(`buyer_id.eq.${me},seller_id.eq.${me}`)
+            .order("created_at", { ascending: false }).limit(50);
+        if (error) return handleDatabaseError(res, error);
+        const rows = data || [];
+
+        const otherIds = [...new Set(rows.map(t => t.buyer_id === me ? t.seller_id : t.buyer_id))];
+        let people = new Map();
+        if (otherIds.length) {
+            const u = await supabase.from("users").select("id, name").in("id", otherIds);
+            if (u.error) return handleDatabaseError(res, u.error);
+            people = new Map((u.data || []).map(x => [x.id, x]));
+        }
+
+        return success(res, {
+            trades: rows.map(t => {
+                const buyer = t.buyer_id === me;
+                return {
+                    id: t.id,
+                    role: buyer ? "buyer" : "seller",
+                    status: t.status,
+                    coins: Number(t.coins),
+                    birr: Number(t.birr),
+                    fee_coins: Number(t.fee_coins || 0),
+                    created_at: t.created_at,
+                    counterparty: people.get(buyer ? t.seller_id : t.buyer_id)?.name || "Trader"
+                };
+            })
+        });
+    } catch (error) {
+        return sendError(res, error, "Could not load trades.");
+    }
+});
+
+// My open offers (so I can cancel them)
+app.get("/api/p2p/my-offers", requireUser, async (req, res) => {
+    try {
+        const { data, error } = await supabase.from("p2p_offers")
+            .select("id, side, remaining, price_per_1000, created_at")
+            .eq("user_id", req.user.id).eq("status", "open")
+            .order("created_at", { ascending: false });
+        if (error) return handleDatabaseError(res, error);
+        return success(res, { offers: data || [] });
+    } catch (error) {
+        return sendError(res, error, "Could not load your offers.");
+    }
+});
+
+// Live order-book depth for the wave chart (cached for 1 second).
+let depthCache = { at: 0, data: { buys: [], sells: [] } };
+app.get("/api/p2p/depth", requireUser, async (req, res) => {
+    try {
+        if (Date.now() - depthCache.at > 1000) {
+            const { data, error } = await supabase.from("p2p_offers")
+                .select("side, price_per_1000, remaining")
+                .eq("status", "open").gt("remaining", 0).limit(1000);
+            if (error) return handleDatabaseError(res, error);
+            const rows = data || [];
+            depthCache = {
+                at: Date.now(),
+                data: {
+                    buys: rows.filter(o => o.side === "buy")
+                        .map(o => ({ price: Number(o.price_per_1000), coins: Number(o.remaining) })),
+                    sells: rows.filter(o => o.side === "sell")
+                        .map(o => ({ price: Number(o.price_per_1000), coins: Number(o.remaining) }))
+                }
+            };
+        }
+        return success(res, depthCache.data);
+    } catch (error) {
+        return sendError(res, error, "Could not load market depth.");
+    }
+});
+
+// ============================================================
 // ADMIN PANEL API
 // ============================================================
 
-// ------------------------------------------------------------
-// ADMIN DASHBOARD / OVERVIEW
-// ------------------------------------------------------------
-
 app.get("/api/admin/dashboard", requireAdmin, async (req, res) => {
     try {
-        const [users, purchases, rewardReqs, pwReqs, wallets, recent] = await Promise.all([
+        const [users, purchases, rewardReqs, pwReqs, wallets, recent, deps, wds] = await Promise.all([
             supabase.from("users").select("id", { count: "exact", head: true }),
             supabase.from("user_packages").select("id", { count: "exact", head: true }),
             supabase.from("reward_requests").select("id", { count: "exact", head: true }).eq("status", "pending"),
             supabase.from("password_requests").select("id", { count: "exact", head: true }).eq("status", "pending"),
-            supabase.from("wallets").select("balance"),
+            supabase.from("wallets").select("*"),
             supabase.from("users").select("id, name, phone, status, created_at")
-                .order("created_at", { ascending: false }).limit(8)
+                .order("created_at", { ascending: false }).limit(8),
+            supabase.from("deposit_requests").select("id", { count: "exact", head: true }).eq("status", "pending"),
+            supabase.from("withdraw_requests").select("id", { count: "exact", head: true }).eq("status", "pending")
         ]);
-        for (const r of [users, purchases, rewardReqs, pwReqs, wallets, recent]) {
+        for (const r of [users, purchases, rewardReqs, pwReqs, wallets, recent, deps, wds]) {
             if (r.error && r.error.code !== "42P01") return handleDatabaseError(res, r.error);
         }
-        const coins = money((wallets.data || []).reduce((s, w) => s + Number(w.balance || 0), 0));
+        const rows = wallets.data || [];
         return success(res, {
             stats: {
                 totalUsers: users.count || 0,
                 totalPackages: purchases.count || 0,
                 pendingRewardRequests: rewardReqs.count || 0,
                 pendingPasswordRequests: pwReqs.count || 0,
-                coinsInCirculation: coins
+                pendingDeposits: deps.count || 0,
+                pendingWithdrawals: wds.count || 0,
+                coinsInCirculation: money(rows.reduce((s, w) => s + Number(w.balance || 0), 0)),
+                birrHeld: money(rows.reduce((s, w) => s + Number(w.birr_balance || 0), 0))
             },
             recentUsers: recent.data || []
         });
@@ -1257,10 +1981,7 @@ app.get("/api/admin/dashboard", requireAdmin, async (req, res) => {
     }
 });
 
-// ------------------------------------------------------------
-// ADMIN USERS: list/search, detail, team, ban/restore,
-// password reset, coin balance
-// ------------------------------------------------------------
+// ---------------- users ----------------
 
 app.get("/api/admin/users", requireAdmin, async (req, res) => {
     try {
@@ -1277,13 +1998,13 @@ app.get("/api/admin/users", requireAdmin, async (req, res) => {
         const ids = users.map(u => u.id);
 
         const [walletRes, pkgRes, allRes] = await Promise.all([
-            ids.length ? supabase.from("wallets").select("user_id, balance").in("user_id", ids) : { data: [] },
+            ids.length ? supabase.from("wallets").select("*").in("user_id", ids) : { data: [] },
             ids.length ? supabase.from("user_packages").select("user_id").in("user_id", ids) : { data: [] },
             supabase.from("users").select("id, referred_by")
         ]);
         for (const r of [walletRes, pkgRes, allRes]) if (r.error) return handleDatabaseError(res, r.error);
 
-        const balances = new Map((walletRes.data || []).map(w => [w.user_id, Number(w.balance || 0)]));
+        const wallets = new Map((walletRes.data || []).map(w => [w.user_id, w]));
         const pkgCount = new Map();
         for (const p of pkgRes.data || []) pkgCount.set(p.user_id, (pkgCount.get(p.user_id) || 0) + 1);
 
@@ -1315,7 +2036,8 @@ app.get("/api/admin/users", requireAdmin, async (req, res) => {
         return success(res, {
             users: users.map(u => ({
                 ...u,
-                balance: balances.get(u.id) || 0,
+                balance: Number(wallets.get(u.id)?.balance || 0),
+                birr_balance: Number(wallets.get(u.id)?.birr_balance || 0),
                 packages_bought: pkgCount.get(u.id) || 0,
                 team_size: teamSize(u.id),
                 invited_by: inviterMap.get(u.referred_by) || null
@@ -1336,12 +2058,12 @@ app.get("/api/admin/users/:id", requireAdmin, async (req, res) => {
         if (!user) return failure(res, "User not found.", 404);
 
         const [wallet, inviter, invitees, packages, transactions, levels] = await Promise.all([
-            supabase.from("wallets").select("balance").eq("user_id", userId).maybeSingle(),
+            supabase.from("wallets").select("*").eq("user_id", userId).maybeSingle(),
             user.referred_by
                 ? supabase.from("users").select("id, name, phone").eq("id", user.referred_by).maybeSingle()
                 : { data: null },
             supabase.from("users").select("id, name, phone, status, created_at").eq("referred_by", userId),
-            supabase.from("user_packages").select("*, packages(name)").eq("user_id", userId)
+            supabase.from("user_packages").select("*").eq("user_id", userId)
                 .order("created_at", { ascending: false }).limit(20),
             supabase.from("transactions").select("*").eq("user_id", userId)
                 .order("created_at", { ascending: false }).limit(20),
@@ -1350,14 +2072,19 @@ app.get("/api/admin/users/:id", requireAdmin, async (req, res) => {
         for (const r of [wallet, inviter, invitees, packages, transactions]) {
             if (r.error) return handleDatabaseError(res, r.error);
         }
+        const pkgRows = await attach(packages.data || [], { table: "packages", fk: "package_id", as: "packages", cols: "id, name" });
 
         return success(res, {
-            user: { ...user, balance: Number(wallet.data?.balance || 0) },
+            user: {
+                ...user,
+                balance: Number(wallet.data?.balance || 0),
+                birr_balance: Number(wallet.data?.birr_balance || 0)
+            },
             invited_by: inviter.data || null,
             invited_users: invitees.data || [],
             team: levels,
             team_size: levels.reduce((s, l) => s + l.total, 0),
-            packages: packages.data || [],
+            packages: pkgRows,
             transactions: transactions.data || []
         });
     } catch (error) {
@@ -1374,7 +2101,6 @@ app.get("/api/admin/users/:id/team", requireAdmin, async (req, res) => {
     }
 });
 
-// Ban, suspend, disable or restore. Restore = status "active".
 app.post("/api/admin/users/:id/status", requireAdmin, async (req, res) => {
     try {
         const userId = cleanText(req.params.id, 100);
@@ -1420,12 +2146,13 @@ app.post("/api/admin/users/:id/reset-password", requireAdmin, async (req, res) =
     }
 });
 
-// Adjust or set a user's PRACTICE coin balance.
 app.post("/api/admin/users/:id/balance", requireAdmin, async (req, res) => {
     try {
         const userId = cleanText(req.params.id, 100);
         const amount = Number(req.body.amount);
         const mode = cleanText(req.body.mode || "adjust", 20);
+        const currency = req.body.currency === "birr" ? "birr" : "coin";
+        const column = currency === "birr" ? "birr_balance" : "balance";
         const note = cleanText(req.body.note, 300);
 
         if (!Number.isFinite(amount) || !["adjust", "set"].includes(mode) ||
@@ -1434,27 +2161,25 @@ app.post("/api/admin/users/:id/balance", requireAdmin, async (req, res) => {
         }
 
         const { data: wallet, error: we } = await supabase.from("wallets")
-            .select("balance").eq("user_id", userId).maybeSingle();
+            .select("*").eq("user_id", userId).maybeSingle();
         if (we) return handleDatabaseError(res, we);
         if (!wallet) return failure(res, "User wallet not found.", 404);
 
-        const delta = mode === "set" ? money(amount - Number(wallet.balance || 0)) : money(amount);
-        if (delta === 0) return success(res, { balance: Number(wallet.balance) }, "Balance unchanged.");
+        const delta = mode === "set" ? money(amount - Number(wallet[column] || 0)) : money(amount);
+        if (delta === 0) return success(res, { balance: Number(wallet[column]) }, "Balance unchanged.");
 
-        const balance = await adjustWallet(userId, delta, "admin_adjustment",
-            note || "Administrator coin adjustment");
+        const balance = await adjustBalance(userId, delta, "admin_adjustment",
+            note || "Administrator adjustment", currency);
         await notifyUser(userId, "Balance updated",
-            `An administrator ${delta > 0 ? "added" : "removed"} ${Math.abs(delta)} coins.`);
-        await logAudit("ADMIN_BALANCE_ADJUSTED", { user_id: userId, mode, delta, balance_after: balance, note });
+            `An administrator ${delta > 0 ? "added" : "removed"} ${Math.abs(delta)} ${currency === "birr" ? "birr" : "coins"}.`);
+        await logAudit("ADMIN_BALANCE_ADJUSTED", { user_id: userId, currency, mode, delta, balance_after: balance, note });
         return success(res, { balance }, "User balance updated.");
     } catch (error) {
         return sendError(res, error, "Could not update user balance.");
     }
 });
 
-// ------------------------------------------------------------
-// ADMIN PACKAGES (create, edit, schedule, deactivate)
-// ------------------------------------------------------------
+// ---------------- packages ----------------
 
 function parseSchedule(value) {
     if (value === undefined) return undefined;
@@ -1570,16 +2295,19 @@ app.delete("/api/admin/packages/:id", requireAdmin, async (req, res) => {
 });
 
 app.get("/api/admin/purchases", requireAdmin, async (req, res) => {
-    const { data, error } = await supabase.from("user_packages")
-        .select("*, users(name, phone), packages(name)")
-        .order("created_at", { ascending: false }).limit(500);
-    if (error) return handleDatabaseError(res, error);
-    return success(res, { purchases: data || [] });
+    try {
+        const { data, error } = await supabase.from("user_packages").select("*")
+            .order("created_at", { ascending: false }).limit(500);
+        if (error) return handleDatabaseError(res, error);
+        let rows = await attach(data || [], { table: "users", fk: "user_id", as: "users", cols: "id, name, phone" });
+        rows = await attach(rows, { table: "packages", fk: "package_id", as: "packages", cols: "id, name" });
+        return success(res, { purchases: rows });
+    } catch (error) {
+        return sendError(res, error, "Could not load purchases.");
+    }
 });
 
-// ------------------------------------------------------------
-// ADMIN REFERRALS (rates + commission history)
-// ------------------------------------------------------------
+// ---------------- referrals ----------------
 
 app.get("/api/admin/referrals", requireAdmin, async (req, res) => {
     try {
@@ -1623,9 +2351,7 @@ app.put("/api/admin/referral-rates", requireAdmin, async (req, res) => {
         for (const v of Object.values(rates)) {
             if (!Number.isFinite(v) || v < 0 || v > 100) return failure(res, "Rates must be between 0 and 100.");
         }
-        const { error } = await supabase.from("platform_settings")
-            .upsert({ key: "referral_rates", value: rates, updated_at: nowIso() }, { onConflict: "key" });
-        if (error) return handleDatabaseError(res, error);
+        await setSetting("referral_rates", rates);
         await logAudit("ADMIN_REFERRAL_RATES_UPDATED", rates);
         return success(res, { rates }, "Commission rates saved.");
     } catch (error) {
@@ -1633,9 +2359,7 @@ app.put("/api/admin/referral-rates", requireAdmin, async (req, res) => {
     }
 });
 
-// ------------------------------------------------------------
-// ADMIN REWARDS (amounts, auto-approve, review requests)
-// ------------------------------------------------------------
+// ---------------- rewards ----------------
 
 app.get("/api/admin/reward-configs", requireAdmin, async (req, res) => {
     const { data, error } = await supabase.from("reward_configs").select("*").order("type");
@@ -1650,10 +2374,12 @@ app.put("/api/admin/reward-configs/:type", requireAdmin, async (req, res) => {
         const amount = Number(req.body.amount);
         if (!Number.isFinite(amount) || amount < 0) return failure(res, "Reward amount must be zero or greater.");
 
+        const canAuto = type === "new_member_reward" || type === "upgrade_reward";
+
         const { data, error } = await supabase.from("reward_configs").upsert({
             type, amount: money(amount),
             active: req.body.active !== false,
-            auto_approve: Boolean(req.body.auto_approve),
+            auto_approve: canAuto ? Boolean(req.body.auto_approve) : false,
             details: cleanText(req.body.details, 500),
             updated_at: nowIso()
         }, { onConflict: "type" }).select("*").single();
@@ -1667,13 +2393,18 @@ app.put("/api/admin/reward-configs/:type", requireAdmin, async (req, res) => {
 });
 
 app.get("/api/admin/reward-requests", requireAdmin, async (req, res) => {
-    const status = cleanText(req.query.status, 20);
-    let q = supabase.from("reward_requests").select("*, users(name, phone)")
-        .order("created_at", { ascending: false }).limit(500);
-    if (status) q = q.eq("status", status);
-    const { data, error } = await q;
-    if (error) return handleDatabaseError(res, error);
-    return success(res, { requests: data || [] });
+    try {
+        const status = cleanText(req.query.status, 20);
+        let q = supabase.from("reward_requests").select("*")
+            .order("created_at", { ascending: false }).limit(500);
+        if (status) q = q.eq("status", status);
+        const { data, error } = await q;
+        if (error) return handleDatabaseError(res, error);
+        const rows = await attach(data || [], { table: "users", fk: "user_id", as: "users", cols: "id, name, phone" });
+        return success(res, { requests: rows });
+    } catch (error) {
+        return sendError(res, error, "Could not load reward requests.");
+    }
 });
 
 app.post("/api/admin/reward-requests/:id/review", requireAdmin, async (req, res) => {
@@ -1683,7 +2414,6 @@ app.post("/api/admin/reward-requests/:id/review", requireAdmin, async (req, res)
             ? Boolean(req.body.approved)
             : String(req.body.status || "").toLowerCase() === "approved";
 
-        // Claim the request first so it can only be paid once.
         const { data: request, error: re } = await supabase.from("reward_requests")
             .update({ status: approved ? "approved" : "rejected", reviewed_at: nowIso() })
             .eq("id", id).eq("status", "pending").select("*").maybeSingle();
@@ -1700,7 +2430,6 @@ app.post("/api/admin/reward-requests/:id/review", requireAdmin, async (req, res)
                 status: "approved", note: request.note || "", created_at: nowIso()
             }).select("id").single();
             if (rewardError) {
-                // FIX: put the request back so it can be reviewed again.
                 await supabase.from("reward_requests")
                     .update({ status: "pending", reviewed_at: null }).eq("id", id);
                 return handleDatabaseError(res, rewardError);
@@ -1710,7 +2439,6 @@ app.post("/api/admin/reward-requests/:id/review", requireAdmin, async (req, res)
                     await adjustWallet(request.user_id, amount, "reward",
                         `${request.type.replaceAll("_", " ")} reward`);
                 } catch (walletError) {
-                    // FIX: undo the reward record and re-open the request.
                     await supabase.from("user_rewards").delete().eq("id", rewardRow.id);
                     await supabase.from("reward_requests")
                         .update({ status: "pending", reviewed_at: null }).eq("id", id);
@@ -1731,9 +2459,7 @@ app.post("/api/admin/reward-requests/:id/review", requireAdmin, async (req, res)
     }
 });
 
-// ------------------------------------------------------------
-// ADMIN NOTIFICATIONS (inbox + broadcast to users)
-// ------------------------------------------------------------
+// ---------------- notifications ----------------
 
 app.get("/api/admin/notifications", requireAdmin, async (req, res) => {
     const { data, error } = await supabase.from("admin_notifications").select("*")
@@ -1782,10 +2508,7 @@ app.post("/api/admin/notify", requireAdmin, async (req, res) => {
     }
 });
 
-// ------------------------------------------------------------
-// ADMIN SETTINGS: customer service, channel, join message,
-// starting coins, referral rates
-// ------------------------------------------------------------
+// ---------------- settings ----------------
 
 const EDITABLE_SETTINGS = [
     "support_telegram", "support_channel", "join_recommendation",
@@ -1832,13 +2555,198 @@ app.get("/api/admin/logs", requireAdmin, async (req, res) => {
     return success(res, { logs: data || [] });
 });
 
+// ---------------- finance (admin) ----------------
+
+app.get("/api/admin/finance", requireAdmin, async (req, res) => {
+    try {
+        const status = cleanText(req.query.status, 20);
+        let dq = supabase.from("deposit_requests").select("*").order("created_at", { ascending: false }).limit(300);
+        let wq = supabase.from("withdraw_requests").select("*").order("created_at", { ascending: false }).limit(300);
+        if (status) { dq = dq.eq("status", status); wq = wq.eq("status", status); }
+
+        const [dRes, wRes, accounts, settings, p2p] = await Promise.all([
+            dq, wq, getPaymentAccounts(), getFinanceSettings(), getP2PSettings()
+        ]);
+        for (const r of [dRes, wRes]) if (r.error) return handleDatabaseError(res, r.error);
+
+        const deposits = await attach(dRes.data || [], { table: "users", fk: "user_id", as: "users", cols: "id, name, phone" });
+        const withdrawals = await attach(wRes.data || [], { table: "users", fk: "user_id", as: "users", cols: "id, name, phone" });
+        return success(res, { deposits, withdrawals, accounts, settings, rate: p2p.refPrice });
+    } catch (error) {
+        return sendError(res, error, "Could not load finance data.");
+    }
+});
+
+app.put("/api/admin/finance/settings", requireAdmin, async (req, res) => {
+    try {
+        const minDeposit = Number(req.body.minDeposit);
+        const minWithdraw = Number(req.body.minWithdraw);
+        if (![minDeposit, minWithdraw].every(v => Number.isFinite(v) && v >= 0)) {
+            return failure(res, "Enter valid minimum amounts.");
+        }
+        const accounts = (Array.isArray(req.body.accounts) ? req.body.accounts : [])
+            .slice(0, 20)
+            .map(a => ({
+                bank: cleanText(a?.bank, 60),
+                number: cleanText(a?.number, 60),
+                name: cleanText(a?.name, 100)
+            }))
+            .filter(a => a.bank && a.number);
+        if (!accounts.length) return failure(res, "Add at least one payment account.");
+
+        await setSetting("payment_accounts", accounts);
+        await setSetting("finance_settings", { minDeposit, minWithdraw });
+        await logAudit("ADMIN_FINANCE_SETTINGS_UPDATED", { minDeposit, minWithdraw, accounts: accounts.length });
+        return success(res, {}, "Finance settings saved.");
+    } catch (error) {
+        return sendError(res, error, "Could not save finance settings.");
+    }
+});
+
+app.post("/api/admin/finance/deposits/:id/review", requireAdmin, async (req, res) => {
+    try {
+        const id = cleanText(req.params.id, 100);
+        const approved = Boolean(req.body.approved);
+
+        const { data: row, error } = await supabase.from("deposit_requests")
+            .update({ status: approved ? "approved" : "rejected", reviewed_at: nowIso() })
+            .eq("id", id).eq("status", "pending").select("*").maybeSingle();
+        if (error) return handleDatabaseError(res, error);
+        if (!row) return failure(res, "Deposit not found or already reviewed.", 404);
+
+        if (approved) {
+            try {
+                await adjustBirr(row.user_id, Number(row.amount), "deposit", `Deposit via ${row.method} (ref ${row.reference})`);
+            } catch (walletError) {
+                await supabase.from("deposit_requests").update({ status: "pending", reviewed_at: null }).eq("id", id);
+                throw walletError;
+            }
+        }
+        await notifyUser(row.user_id, approved ? "Deposit approved" : "Deposit rejected",
+            approved ? `${row.amount} birr was added to your wallet.`
+                     : `Your deposit of ${row.amount} birr was rejected. Contact customer service if this is a mistake.`);
+        await logAudit("ADMIN_DEPOSIT_REVIEWED", { deposit_id: id, approved });
+        return success(res, {}, approved ? "Deposit approved and credited." : "Deposit rejected.");
+    } catch (error) {
+        return sendError(res, error, "Could not review deposit.");
+    }
+});
+
+app.post("/api/admin/finance/withdrawals/:id/review", requireAdmin, async (req, res) => {
+    try {
+        const id = cleanText(req.params.id, 100);
+        const approved = Boolean(req.body.approved);
+
+        const { data: row, error } = await supabase.from("withdraw_requests")
+            .update({ status: approved ? "approved" : "rejected", reviewed_at: nowIso() })
+            .eq("id", id).eq("status", "pending").select("*").maybeSingle();
+        if (error) return handleDatabaseError(res, error);
+        if (!row) return failure(res, "Withdrawal not found or already reviewed.", 404);
+
+        if (!approved) {
+            try {
+                await adjustBirr(row.user_id, Number(row.amount), "withdraw_refund", "Withdrawal rejected: birr returned");
+            } catch (walletError) {
+                await supabase.from("withdraw_requests").update({ status: "pending", reviewed_at: null }).eq("id", id);
+                throw walletError;
+            }
+        }
+        await notifyUser(row.user_id, approved ? "Withdrawal paid" : "Withdrawal rejected",
+            approved ? `${row.amount} birr was sent to your ${row.method} account.`
+                     : `Your withdrawal of ${row.amount} birr was rejected and the birr was returned to your wallet.`);
+        await logAudit("ADMIN_WITHDRAWAL_REVIEWED", { withdrawal_id: id, approved });
+        return success(res, {}, approved ? "Withdrawal marked as paid." : "Withdrawal rejected and refunded.");
+    } catch (error) {
+        return sendError(res, error, "Could not review withdrawal.");
+    }
+});
+
+// ---------------- P2P market (admin) ----------------
+
+app.get("/api/admin/p2p", requireAdmin, async (req, res) => {
+    try {
+        const status = cleanText(req.query.status, 30);
+        let tq = supabase.from("p2p_trades").select("*")
+            .order("created_at", { ascending: false }).limit(300);
+        if (status) tq = tq.eq("status", status);
+
+        const [tradesRes, doneRes, offersRes, settings, checkin] = await Promise.all([
+            tq,
+            supabase.from("p2p_trades").select("coins, birr, fee_coins").eq("status", "completed"),
+            supabase.from("p2p_offers").select("*").eq("status", "open")
+                .order("created_at", { ascending: false }).limit(200),
+            getP2PSettings(),
+            getCheckinCoins()
+        ]);
+        for (const r of [tradesRes, doneRes, offersRes]) {
+            if (r.error) return handleDatabaseError(res, r.error);
+        }
+
+        const done = doneRes.data || [];
+        const trades = await attach(
+            await attach(tradesRes.data || [], { table: "users", fk: "buyer_id", as: "buyer", cols: "id, name, phone" }),
+            { table: "users", fk: "seller_id", as: "seller", cols: "id, name, phone" });
+        const offers = await attach(offersRes.data || [], { table: "users", fk: "user_id", as: "users", cols: "id, name, phone" });
+
+        return success(res, {
+            total_fees: money(done.reduce((s, t) => s + Number(t.fee_coins || 0), 0)),
+            total_volume: money(done.reduce((s, t) => s + Number(t.coins || 0), 0)),
+            total_trades: done.length,
+            open_offers: offers.length,
+            settings,
+            daily_checkin_coins: checkin,
+            offers,
+            trades
+        });
+    } catch (error) {
+        return sendError(res, error, "Could not load the P2P market.");
+    }
+});
+
+app.put("/api/admin/p2p/settings", requireAdmin, async (req, res) => {
+    try {
+        const fee = Number(req.body.fee);
+        const refPrice = Number(req.body.refPrice);
+        const minPrice = Number(req.body.minPrice);
+        const maxPrice = Number(req.body.maxPrice);
+        const checkin = Number(req.body.checkin);
+
+        if (![fee, refPrice, minPrice, maxPrice, checkin].every(Number.isFinite)) {
+            return failure(res, "Enter valid numbers for all settings.");
+        }
+        if (fee < 0 || fee > 20) return failure(res, "Fee must be between 0 and 20 percent.");
+        if (minPrice <= 0 || maxPrice <= minPrice) return failure(res, "Max price must be higher than min price.");
+        if (refPrice < minPrice || refPrice > maxPrice) return failure(res, "Reference price must be between min and max.");
+        if (checkin < 0) return failure(res, "Check-in coins must be zero or greater.");
+
+        await setSetting("p2p_settings", { fee, refPrice, minPrice, maxPrice });
+        await setSetting("daily_checkin_coins", checkin);
+        await logAudit("ADMIN_P2P_SETTINGS_UPDATED", { fee, refPrice, minPrice, maxPrice, checkin });
+        return success(res, {}, "Market settings saved.");
+    } catch (error) {
+        return sendError(res, error, "Could not save market settings.");
+    }
+});
+
+// Admin can cancel any open offer (locked coins / birr go back to the owner).
+app.post("/api/admin/p2p/offers/:id/cancel", requireAdmin, async (req, res) => {
+    try {
+        const offer = await refundOffer(cleanText(req.params.id, 100));
+        depthCache.at = 0;
+        await notifyUser(offer.user_id, "Offer cancelled", "An administrator cancelled your market offer. Your locked balance was returned.");
+        await logAudit("ADMIN_P2P_OFFER_CANCELLED", { offer_id: offer.id });
+        return success(res, {}, "Offer cancelled and refunded.");
+    } catch (error) {
+        return sendError(res, error, "Could not cancel offer.");
+    }
+});
+
 // ------------------------------------------------------------
 // API NOT FOUND, FRONTEND FALLBACK, ERROR HANDLER
 // ------------------------------------------------------------
 
 app.use("/api", (req, res) => failure(res, "API endpoint not found.", 404));
 
-// FIX: works on Express 4 and 5 (no wildcard path syntax needed).
 app.use((req, res, next) => {
     if (req.method !== "GET") return next();
     return res.sendFile(path.join(PUBLIC_DIR, "index.html"), error => {
@@ -1887,7 +2795,7 @@ async function startServer() {
             await ensureAdminAccount();
         } catch (adminError) {
             console.error("Admin bootstrap failed:", adminError.message);
-            console.error("-> Run the SQL at the bottom of this file, then restart.");
+            console.error("-> Run the SQL file (trade-market-p2p-finance.sql) in Supabase, then restart.");
         }
 
         app.listen(PORT, () => {
@@ -1904,43 +2812,3 @@ async function startServer() {
 }
 
 startServer();
-
-/* ============================================================
-   SQL TO RUN ONCE IN SUPABASE (SQL editor)
-   ============================================================
-
-   -- password columns (fixes the NOT NULL error on register)
-   alter table users add column if not exists password_hash text;
-   alter table users alter column password drop not null;
-   update users set password_hash = password
-     where password_hash is null and password is not null;
-
-   alter table referral_commissions
-     add column if not exists source_user_id uuid,
-     add column if not exists base_amount numeric default 0;
-
-   alter table user_packages
-     add column if not exists status text default 'active',
-     add column if not exists amount numeric default 0,
-     add column if not exists starts_at timestamptz,
-     add column if not exists ends_at timestamptz;
-
-   create table if not exists password_requests (
-     id uuid primary key default gen_random_uuid(),
-     user_id uuid references users(id) on delete cascade,
-     name text, phone text,
-     status text default 'pending',
-     created_at timestamptz default now(),
-     resolved_at timestamptz
-   );
-
-   -- The admin account is now created automatically from .env
-   -- (ADMIN_PHONE + ADMIN_PASSWORD_HASH). To promote an existing
-   -- account by hand instead:
-   -- update users set role = 'admin' where phone = 'YOUR_PHONE';
-
-   -- NOTE: the admin tables use joins like users(name, phone) and
-   -- packages(name). user_packages.user_id, user_packages.package_id
-   -- and reward_requests.user_id must be foreign keys, otherwise
-   -- those admin pages show a "relationship" error.
-   ============================================================ */
