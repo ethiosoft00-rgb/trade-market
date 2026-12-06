@@ -7,7 +7,9 @@
 //  - Package purchase needs: approved birr deposit OR enough coins bought on P2P
 //  - Deposit + withdraw requests (admin approved), coin <-> birr exchange
 //  - P2P MARKET: instant trades from wallet balances, fee goes to the admin wallet
-//  - Admin panel API: users, packages, market, finance, settings
+//  - DAILY TRADING REWARDS: admin-adjustable gifts for daily buy/sell volume
+//  - GAMES: admin posts game links, users play with auto-filled login
+//  - Admin panel API: users, packages, market, finance, games, settings
 //  - Support links (Telegram customer service, channel, WhatsApp): login required
 //
 // System rate: 1000 coins = 100 birr (admins can change it).
@@ -45,7 +47,7 @@ const DEFAULT_REFERRAL_RATES = { A: 15, B: 2, C: 1 };
 
 const P2P_METHODS = ["CBE", "BOA", "Telebirr"];
 const DEFAULT_P2P = { fee: 1, refPrice: 100, minPrice: 80, maxPrice: 130 };
-const DEFAULT_FINANCE = { minDeposit: 10, minWithdraw: 50 };
+const DEFAULT_FINANCE = { minDeposit: 10, minWithdraw: 50, maxWithdraw: 0, maxWithdrawDay: 0 }; // 0 = no limit
 const DEFAULT_MIN_P2P_BUY = 2000;
 const MAX_OPEN_OFFERS_PER_USER = 10;
 const DAY_MS = 24 * 3600 * 1000;
@@ -371,7 +373,12 @@ async function getPaymentAccounts() {
 async function getFinanceSettings() {
     const stored = await getSetting("finance_settings", null);
     const s = { ...DEFAULT_FINANCE, ...(stored && typeof stored === "object" ? stored : {}) };
-    return { minDeposit: Number(s.minDeposit), minWithdraw: Number(s.minWithdraw) };
+    return {
+        minDeposit: Number(s.minDeposit),
+        minWithdraw: Number(s.minWithdraw),
+        maxWithdraw: Number(s.maxWithdraw || 0),
+        maxWithdrawDay: Number(s.maxWithdrawDay || 0)
+    };
 }
 
 // A user may buy packages only after an approved deposit OR buying enough coins on P2P.
@@ -1058,6 +1065,55 @@ app.post("/api/packages/collect", requireUser, async (req, res) => {
     }
 });
 
+// ---- collect ONE package (its own button, once every 24 hours) ----
+app.post("/api/packages/my/:id/collect", requireUser, async (req, res) => {
+    if (collectLocks.has(req.user.id)) return failure(res, "Please wait a moment.", 429);
+    collectLocks.add(req.user.id);
+    try {
+        const id = cleanText(req.params.id, 100);
+        const { data: row, error } = await supabase.from("user_packages").select("*")
+            .eq("id", id).eq("user_id", req.user.id).eq("status", "active").maybeSingle();
+        if (error) return handleDatabaseError(res, error);
+        if (!row) return failure(res, "Package not found or not active.", 404);
+
+        const [up] = await attach([row], { table: "packages", fk: "package_id", as: "packages", cols: "id, name, daily_reward_rate" });
+        const info = collectInfo(up);
+
+        if (info.finished) {
+            await supabase.from("user_packages").update({ status: "completed" }).eq("id", up.id).eq("status", "active");
+            return failure(res, "This package has finished.");
+        }
+        if (!info.ready) {
+            return failure(res, "Already collected. You can collect this package again 24 hours after the last collect.");
+        }
+
+        const previous = up.last_collected_at;
+        let claim = supabase.from("user_packages")
+            .update({ last_collected_at: nowIso() })
+            .eq("id", up.id).eq("status", "active");
+        claim = previous ? claim.eq("last_collected_at", previous) : claim.is("last_collected_at", null);
+        const { data: claimed, error: claimError } = await claim.select("id").maybeSingle();
+        if (claimError) throw claimError;
+        if (!claimed) return failure(res, "Already collected.");
+
+        try {
+            await adjustWallet(req.user.id, info.daily_amount, "package_collect",
+                `Daily earnings: ${up.packages?.name || "package"}`);
+        } catch (walletError) {
+            await supabase.from("user_packages").update({ last_collected_at: previous || null }).eq("id", up.id);
+            throw walletError;
+        }
+
+        const { data: wallet } = await supabase.from("wallets").select("balance").eq("user_id", req.user.id).maybeSingle();
+        return success(res, { amount: info.daily_amount, balance: Number(wallet?.balance || 0) },
+            `You collected ${info.daily_amount} coins from ${up.packages?.name || "your package"}.`);
+    } catch (error) {
+        return sendError(res, error, "Could not collect earnings.");
+    } finally {
+        collectLocks.delete(req.user.id);
+    }
+});
+
 async function payFirstPurchaseCommissions(buyer, baseAmount) {
     const rates = await getReferralRates();
     const levelRates = [rates.A, rates.B, rates.C];
@@ -1438,6 +1494,8 @@ app.get("/api/finance/info", requireUser, async (req, res) => {
             methods: P2P_METHODS,
             min_deposit: settings.minDeposit,
             min_withdraw: settings.minWithdraw,
+            max_withdraw: settings.maxWithdraw,
+            max_withdraw_day: settings.maxWithdrawDay,
             deposits: deposits.data || [],
             withdrawals: withdrawals.data || []
         });
@@ -1497,6 +1555,20 @@ app.post("/api/finance/withdraw", requireUser, async (req, res) => {
         if (!P2P_METHODS.includes(method)) return failure(res, "Choose CBE, BOA or Telebirr.");
         if (!validAmount(amount) || amount < settings.minWithdraw) {
             return failure(res, `Minimum withdrawal is ${settings.minWithdraw} birr.`);
+        }
+        if (settings.maxWithdraw > 0 && amount > settings.maxWithdraw) {
+            return failure(res, `Maximum withdrawal per request is ${settings.maxWithdraw} birr.`);
+        }
+        if (settings.maxWithdrawDay > 0) {
+            const { startIso } = addisDay();
+            const { data: todayRows, error: todayError } = await supabase.from("withdraw_requests")
+                .select("amount").eq("user_id", req.user.id)
+                .in("status", ["pending", "approved"]).gte("created_at", startIso);
+            if (todayError) return handleDatabaseError(res, todayError);
+            const used = money((todayRows || []).reduce((sum, w) => sum + Number(w.amount || 0), 0));
+            if (money(used + amount) > settings.maxWithdrawDay) {
+                return failure(res, `Daily withdrawal limit is ${settings.maxWithdrawDay} birr. You already requested ${used} birr today.`);
+            }
         }
         if (!accountNumber || !accountName) return failure(res, "Enter your account number and account name.");
 
@@ -1829,6 +1901,15 @@ app.post("/api/p2p/offers/:id/trade", requireUser, async (req, res) => {
         }
 
         depthCache.at = 0; // wave updates immediately
+
+        // 6) daily trading rewards (never blocks or undoes a finished trade)
+        try {
+            await processTradeRewards(buyerId, "buy");
+            await processTradeRewards(sellerId, "sell");
+        } catch (rewardError) {
+            console.error("Trade reward failed:", rewardError.message);
+        }
+
         await notifyUser(offer.user_id, "P2P trade completed",
             offer.side === "sell"
                 ? `You sold ${coinsAmount} coins and received ${birr} birr.`
@@ -1936,6 +2017,7 @@ app.get("/api/p2p/recent-trades", requireUser, async (req, res) => {
         return sendError(res, error, "Could not load recent trades.");
     }
 });
+
 // ============================================================
 // ADMIN PANEL API
 // ============================================================
@@ -2588,8 +2670,13 @@ app.put("/api/admin/finance/settings", requireAdmin, async (req, res) => {
     try {
         const minDeposit = Number(req.body.minDeposit);
         const minWithdraw = Number(req.body.minWithdraw);
+        const maxWithdraw = Number(req.body.maxWithdraw || 0);
+        const maxWithdrawDay = Number(req.body.maxWithdrawDay || 0);
         if (![minDeposit, minWithdraw].every(v => Number.isFinite(v) && v >= 0)) {
             return failure(res, "Enter valid minimum amounts.");
+        }
+        if (![maxWithdraw, maxWithdrawDay].every(v => Number.isFinite(v) && v >= 0)) {
+            return failure(res, "Enter valid withdrawal limits (0 = no limit).");
         }
         const accounts = (Array.isArray(req.body.accounts) ? req.body.accounts : [])
             .slice(0, 20)
@@ -2602,8 +2689,8 @@ app.put("/api/admin/finance/settings", requireAdmin, async (req, res) => {
         if (!accounts.length) return failure(res, "Add at least one payment account.");
 
         await setSetting("payment_accounts", accounts);
-        await setSetting("finance_settings", { minDeposit, minWithdraw });
-        await logAudit("ADMIN_FINANCE_SETTINGS_UPDATED", { minDeposit, minWithdraw, accounts: accounts.length });
+        await setSetting("finance_settings", { minDeposit, minWithdraw, maxWithdraw, maxWithdrawDay });
+        await logAudit("ADMIN_FINANCE_SETTINGS_UPDATED", { minDeposit, minWithdraw, maxWithdraw, maxWithdrawDay, accounts: accounts.length });
         return success(res, {}, "Finance settings saved.");
     } catch (error) {
         return sendError(res, error, "Could not save finance settings.");
@@ -2740,6 +2827,277 @@ app.post("/api/admin/p2p/offers/:id/cancel", requireAdmin, async (req, res) => {
         return success(res, {}, "Offer cancelled and refunded.");
     } catch (error) {
         return sendError(res, error, "Could not cancel offer.");
+    }
+});
+
+// ============================================================
+// GAMES (admin posts links, users play with auto-filled login)
+//
+// Link templates may contain: {phone} {password} {name} {ref}
+// Example register URL:
+//   https://mygame.com/register?phone={phone}&password={password}
+// {password} is a SEPARATE game password, never the real account password
+// (real passwords are stored as bcrypt hashes and must never be shared).
+// ============================================================
+
+const GAME_SECRET = process.env.GAME_SECRET || JWT_SECRET;
+
+function gamePasswordFor(userId) {
+    const raw = crypto.createHmac("sha256", GAME_SECRET)
+        .update("game-password:" + userId).digest("base64url").replace(/[-_]/g, "");
+    return raw.slice(0, 10) + "A7";
+}
+
+function fillTemplate(template, vars) {
+    return String(template || "").replace(/\{(phone|password|name|ref)\}/g,
+        (_, key) => encodeURIComponent(vars[key] ?? ""));
+}
+
+function cleanGameBody(body) {
+    const title = cleanText(body.title, 100);
+    const playUrl = cleanText(body.play_url, 1000);
+    const registerUrl = cleanText(body.register_url, 1000);
+    const imageUrl = cleanText(body.image_url, 1000);
+    if (!title) throw new AppError("Game title is required.");
+    if (!/^https:\/\//i.test(playUrl)) throw new AppError("Game link must start with https://");
+    if (registerUrl && !/^https:\/\//i.test(registerUrl)) throw new AppError("Register link must start with https://");
+    if (imageUrl && !/^https:\/\//i.test(imageUrl)) throw new AppError("Image link must start with https://");
+    return {
+        title,
+        description: cleanText(body.description, 500),
+        image_url: imageUrl,
+        play_url: playUrl,
+        register_url: registerUrl,
+        sort_order: Number.isFinite(Number(body.sort_order)) ? Math.trunc(Number(body.sort_order)) : 0,
+        active: body.active !== false
+    };
+}
+
+app.get("/api/games", requireUser, async (req, res) => {
+    try {
+        const { data, error } = await supabase.from("games").select("*")
+            .eq("active", true)
+            .order("sort_order", { ascending: true })
+            .order("created_at", { ascending: false });
+        if (error) return handleDatabaseError(res, error);
+
+        const password = gamePasswordFor(req.user.id);
+        const vars = {
+            phone: req.user.phone, password,
+            name: req.user.name || "", ref: req.user.referral_code || ""
+        };
+        return success(res, {
+            credentials: { phone: req.user.phone, password },
+            games: (data || []).map(g => ({
+                id: g.id,
+                title: g.title,
+                description: g.description || "",
+                image_url: g.image_url || "",
+                play_url: fillTemplate(g.play_url, vars),
+                register_url: fillTemplate(g.register_url || g.play_url, vars)
+            }))
+        });
+    } catch (error) {
+        return sendError(res, error, "Could not load games.");
+    }
+});
+
+app.get("/api/admin/games", requireAdmin, async (req, res) => {
+    const { data, error } = await supabase.from("games").select("*")
+        .order("sort_order", { ascending: true }).order("created_at", { ascending: false });
+    if (error) return handleDatabaseError(res, error);
+    return success(res, { games: data || [] });
+});
+
+app.post("/api/admin/games", requireAdmin, async (req, res) => {
+    try {
+        const row = cleanGameBody(req.body);
+        const { data, error } = await supabase.from("games")
+            .insert({ ...row, created_at: nowIso() }).select("*").single();
+        if (error) return handleDatabaseError(res, error);
+        await logAudit("ADMIN_GAME_CREATED", { game_id: data.id, title: row.title });
+        return success(res, { game: data }, "Game added.", 201);
+    } catch (error) {
+        return sendError(res, error, "Could not add game.");
+    }
+});
+
+app.put("/api/admin/games/:id", requireAdmin, async (req, res) => {
+    try {
+        const row = cleanGameBody(req.body);
+        const { data, error } = await supabase.from("games")
+            .update({ ...row, updated_at: nowIso() })
+            .eq("id", cleanText(req.params.id, 100)).select("*").maybeSingle();
+        if (error) return handleDatabaseError(res, error);
+        if (!data) return failure(res, "Game not found.", 404);
+        await logAudit("ADMIN_GAME_UPDATED", { game_id: data.id });
+        return success(res, { game: data }, "Game updated.");
+    } catch (error) {
+        return sendError(res, error, "Could not update game.");
+    }
+});
+
+app.delete("/api/admin/games/:id", requireAdmin, async (req, res) => {
+    const id = cleanText(req.params.id, 100);
+    const { error } = await supabase.from("games").delete().eq("id", id);
+    if (error) return handleDatabaseError(res, error);
+    await logAudit("ADMIN_GAME_DELETED", { game_id: id });
+    return success(res, {}, "Game deleted.");
+});
+
+// ============================================================
+// DAILY TRADING REWARDS (P2P volume gifts, admin adjustable)
+//
+// Example tiers: sell 100000 coins in a day -> 10000 coins gift,
+//                buy  100000 coins in a day -> 10000 coins gift.
+// The "day" follows Ethiopian time (UTC+3). Each tier is paid once per user,
+// per side, per day. Reaching several tiers pays every tier reached.
+// To limit abuse (two accounts trading back and forth), a user must have
+// traded with at least `minCounterparties` different people that day.
+// ============================================================
+
+const DEFAULT_TRADE_REWARDS = {
+    enabled: true,
+    minCounterparties: 3,
+    tiers: [
+        { side: "sell", minCoins: 100000, reward: 10000, active: true },
+        { side: "buy",  minCoins: 100000, reward: 10000, active: true }
+    ]
+};
+
+async function getTradeRewardSettings() {
+    const stored = await getSetting("trade_rewards", null);
+    const s = stored && typeof stored === "object" ? stored : {};
+    return {
+        enabled: s.enabled !== undefined ? Boolean(s.enabled) : DEFAULT_TRADE_REWARDS.enabled,
+        minCounterparties: Number.isFinite(Number(s.minCounterparties))
+            ? Number(s.minCounterparties) : DEFAULT_TRADE_REWARDS.minCounterparties,
+        tiers: Array.isArray(s.tiers) ? s.tiers : DEFAULT_TRADE_REWARDS.tiers
+    };
+}
+
+function addisDay() {
+    const key = new Date(Date.now() + 3 * 3600 * 1000).toISOString().slice(0, 10);
+    return { key, startIso: new Date(key + "T00:00:00+03:00").toISOString() };
+}
+
+async function dailyVolume(userId, side, startIso) {
+    const mine = side === "sell" ? "seller_id" : "buyer_id";
+    const other = side === "sell" ? "buyer_id" : "seller_id";
+    const { data, error } = await supabase.from("p2p_trades")
+        .select(`coins, ${other}`)
+        .eq(mine, userId).eq("status", "completed")
+        .gte("created_at", startIso).limit(5000);
+    if (error) throw error;
+    const rows = data || [];
+    return {
+        volume: money(rows.reduce((s, t) => s + Number(t.coins || 0), 0)),
+        partners: new Set(rows.map(t => t[other])).size
+    };
+}
+
+async function processTradeRewards(userId, side) {
+    const cfg = await getTradeRewardSettings();
+    if (!cfg.enabled) return;
+    const tiers = cfg.tiers
+        .filter(t => t.side === side && t.active !== false && Number(t.reward) > 0 && Number(t.minCoins) > 0)
+        .sort((a, b) => Number(a.minCoins) - Number(b.minCoins));
+    if (!tiers.length) return;
+
+    const day = addisDay();
+    const { volume, partners } = await dailyVolume(userId, side, day.startIso);
+    if (partners < cfg.minCounterparties) return;
+
+    for (const tier of tiers) {
+        const minCoins = Number(tier.minCoins), reward = money(tier.reward);
+        if (volume < minCoins) continue;
+
+        // the unique key (user, side, day, tier) makes double payment impossible
+        const { data: claim, error } = await supabase.from("trade_reward_claims").insert({
+            user_id: userId, side, day: day.key, min_coins: minCoins,
+            volume, reward, created_at: nowIso()
+        }).select("id").maybeSingle();
+        if (error) {
+            if (error.code === "23505") continue; // already paid today
+            throw error;
+        }
+        try {
+            await adjustWallet(userId, reward, "trade_reward",
+                `Daily ${side} reward: ${minCoins} coins traded`);
+        } catch (walletError) {
+            await supabase.from("trade_reward_claims").delete().eq("id", claim.id);
+            throw walletError;
+        }
+        await notifyUser(userId, "Trading reward",
+            `You ${side === "sell" ? "sold" : "bought"} ${volume} coins today and received a ${reward} coin reward!`);
+    }
+}
+
+// user: today's progress
+app.get("/api/p2p/reward-progress", requireUser, async (req, res) => {
+    try {
+        const cfg = await getTradeRewardSettings();
+        const day = addisDay();
+        const [sell, buy, claims] = await Promise.all([
+            dailyVolume(req.user.id, "sell", day.startIso),
+            dailyVolume(req.user.id, "buy", day.startIso),
+            supabase.from("trade_reward_claims").select("side, min_coins")
+                .eq("user_id", req.user.id).eq("day", day.key)
+        ]);
+        if (claims.error) return handleDatabaseError(res, claims.error);
+        const claimed = new Set((claims.data || []).map(c => `${c.side}:${Number(c.min_coins)}`));
+        return success(res, {
+            enabled: cfg.enabled,
+            min_counterparties: cfg.minCounterparties,
+            volume: { sell: sell.volume, buy: buy.volume },
+            partners: { sell: sell.partners, buy: buy.partners },
+            tiers: cfg.tiers.filter(t => t.active !== false).map(t => ({
+                side: t.side, minCoins: Number(t.minCoins), reward: Number(t.reward),
+                claimed: claimed.has(`${t.side}:${Number(t.minCoins)}`)
+            }))
+        });
+    } catch (error) {
+        return sendError(res, error, "Could not load reward progress.");
+    }
+});
+
+// admin: read + edit tiers
+app.get("/api/admin/trade-rewards", requireAdmin, async (req, res) => {
+    try {
+        const cfg = await getTradeRewardSettings();
+        const { data, error } = await supabase.from("trade_reward_claims").select("*")
+            .order("created_at", { ascending: false }).limit(100);
+        if (error) return handleDatabaseError(res, error);
+        const claims = await attach(data || [], { table: "users", fk: "user_id", as: "users", cols: "id, name, phone" });
+        return success(res, { settings: cfg, claims });
+    } catch (error) {
+        return sendError(res, error, "Could not load trading rewards.");
+    }
+});
+
+app.put("/api/admin/trade-rewards", requireAdmin, async (req, res) => {
+    try {
+        const minCounterparties = Number(req.body.minCounterparties);
+        if (!Number.isFinite(minCounterparties) || minCounterparties < 0 || minCounterparties > 50) {
+            return failure(res, "Minimum different trading partners must be 0-50.");
+        }
+        const tiers = (Array.isArray(req.body.tiers) ? req.body.tiers : []).slice(0, 20).map(t => ({
+            side: t?.side === "buy" ? "buy" : "sell",
+            minCoins: Number(t?.minCoins),
+            reward: Number(t?.reward),
+            active: t?.active !== false
+        }));
+        for (const t of tiers) {
+            if (!Number.isFinite(t.minCoins) || t.minCoins <= 0 || !Number.isFinite(t.reward) || t.reward < 0) {
+                return failure(res, "Every tier needs a volume above 0 and a reward of 0 or more.");
+            }
+        }
+        const settings = { enabled: req.body.enabled !== false, minCounterparties, tiers };
+        await setSetting("trade_rewards", settings);
+        await logAudit("ADMIN_TRADE_REWARDS_UPDATED", settings);
+        return success(res, { settings }, "Trading rewards saved.");
+    } catch (error) {
+        return sendError(res, error, "Could not save trading rewards.");
     }
 });
 

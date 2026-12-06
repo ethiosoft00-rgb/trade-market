@@ -193,6 +193,22 @@ a.support-link:hover{background:var(--panel2)}
 .pay-box{background:#0b1b29;border:1px dashed var(--green);border-radius:10px;padding:12px;font-size:12px;line-height:1.8;margin-bottom:14px;overflow-wrap:anywhere}
 .acc-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;gap:8px;margin-bottom:8px}
 
+/* games */
+.game-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px}
+.game-card{border:1px solid var(--border);background:linear-gradient(145deg,#142536,#0d1a27);border-radius:14px;overflow:hidden;display:flex;flex-direction:column}
+.game-img{height:150px;background:linear-gradient(135deg,#0b3a45,#1b2a52);display:grid;place-items:center;font-size:46px;overflow:hidden}
+.game-img img{width:100%;height:100%;object-fit:cover;display:block}
+.game-body{padding:16px;display:flex;flex-direction:column;gap:8px;flex:1}
+.game-body h3{font-size:15px}
+.game-body p{font-size:12px;color:var(--muted);line-height:1.6;flex:1}
+.game-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+.game-actions .btn{flex:1;text-align:center;text-decoration:none;display:inline-block}
+.cred-box{background:#0b1b29;border:1px dashed var(--green);border-radius:12px;padding:15px;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
+.cred-item .val{font-size:17px;font-weight:800;margin:6px 0;overflow-wrap:anywhere;font-family:monospace}
+.tier-row{display:grid;grid-template-columns:120px repeat(2,minmax(0,1fr)) auto auto;gap:8px;margin-bottom:8px;align-items:center}
+.progress-bar{height:8px;background:#0a1723;border-radius:6px;overflow:hidden;margin:8px 0 4px}
+.progress-bar i{display:block;height:100%;background:linear-gradient(90deg,var(--green),var(--blue));border-radius:6px}
+
 /* ---------------- ADMIN PANEL ---------------- */
 #adminApp{display:flex;min-height:100vh;background:var(--bg)}
 #adminApp .sidebar{position:sticky;top:0;height:100vh;width:250px;flex:0 0 250px;display:flex;flex-direction:column;padding:18px 13px}
@@ -232,6 +248,9 @@ a.support-link:hover{background:var(--panel2)}
 .action-cell{display:flex;gap:6px;flex-wrap:nowrap}
 .action-cell .btn{padding:7px 10px;font-size:11px}
 
+.users-table th,.users-table td{padding:12px 9px}
+.users-table .action-cell{flex-wrap:wrap;min-width:190px;max-width:230px;white-space:normal}
+.users-table th:last-child,.users-table td:last-child{position:sticky;right:0;z-index:2;background:var(--panel);box-shadow:-8px 0 12px rgba(0,0,0,.35);white-space:normal}
 @media(max-width:1050px){.grid-4,.grid-3{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:900px){
     #adminApp .sidebar{position:fixed;left:-270px;top:0;z-index:300;transition:.25s;box-shadow:var(--shadow)}
@@ -251,6 +270,7 @@ a.support-link:hover{background:var(--panel2)}
     .grid-4,.grid-3{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
     .grid-2,.form-row{grid-template-columns:1fr}
     .acc-row{grid-template-columns:1fr}
+    .tier-row{grid-template-columns:1fr 1fr}
     .stat-card{padding:13px}
     .stat-value{font-size:19px}
     .page-heading h1{font-size:20px}
@@ -283,6 +303,7 @@ a.support-link:hover{background:var(--panel2)}
             <span><b>CURRENCY</b> Ethiopian Birr (ETB) only</span>
             <span><b>P2P</b> Buy &amp; sell coins with other users</span>
             <span><b>PACKAGES</b> Collect daily coins once every 24 hours</span>
+            <span><b>GAMES</b> Play games with your account details auto-filled</span>
             <span><b>COINS</b> 1000 = 100 ETB</span>
             <span><b>CURRENCY</b> Ethiopian Birr (ETB) only</span>
             <span class="muted">Practice market · virtual coins only</span>
@@ -353,6 +374,7 @@ a.support-link:hover{background:var(--panel2)}
             <div class="sidebar-label">MAIN MENU</div>
             <button class="nav-button active" data-page="dashboard" onclick="navigate('dashboard')"><span class="nav-icon">◫</span> Dashboard</button>
             <button class="nav-button" data-page="p2p" onclick="navigate('p2p')"><span class="nav-icon">⇄</span> P2P Market</button>
+            <button class="nav-button" data-page="games" onclick="navigate('games')"><span class="nav-icon">🎮</span> Games</button>
             <button class="nav-button" data-page="packages" onclick="navigate('packages')"><span class="nav-icon">▦</span> Packages</button>
 
             <div class="sidebar-label">COINS &amp; MONEY</div>
@@ -472,9 +494,9 @@ a.support-link:hover{background:var(--panel2)}
                     <div class="panel-title"><h3>Quick Actions</h3></div>
                     <div class="grid grid-4">
                         <button class="btn btn-primary" onclick="navigate('p2p')">P2P Market</button>
+                        <button class="btn btn-secondary" onclick="navigate('games')">🎮 Games</button>
                         <button class="btn btn-secondary" onclick="navigate('wallet')">Wallet</button>
                         <button class="btn btn-secondary" onclick="navigate('packages')">Packages</button>
-                        <button class="btn btn-secondary" onclick="navigate('referrals')">My Team</button>
                     </div>
                     <div class="notice" style="margin-top:18px">
                         Coins cannot be withdrawn directly. Exchange coins to birr in your Wallet (or sell them on the P2P Market), then withdraw birr.
@@ -503,6 +525,12 @@ a.support-link:hover{background:var(--panel2)}
                     <div class="stat-card"><div class="stat-label">MY BIRR</div><div class="stat-value yellow" id="p2pBirr">0.00</div></div>
                     <div class="stat-card"><div class="stat-label">REFERENCE PRICE</div><div class="stat-value" id="p2pRef">100</div><div class="stat-change">birr / 1000 coins</div></div>
                     <div class="stat-card"><div class="stat-label">MARKET FEE</div><div class="stat-value" id="p2pFee">1%</div><div class="stat-change">taken from coins the buyer receives</div></div>
+                </div>
+
+                <!-- DAILY TRADING REWARDS (progress) -->
+                <div class="panel" style="margin-bottom:18px">
+                    <div class="panel-title"><h3>🎁 Daily Trading Rewards</h3><small>Resets every day at midnight (Ethiopian time)</small></div>
+                    <div id="rewardProgress"><div class="empty-state">Loading rewards...</div></div>
                 </div>
 
                 <div class="panel" style="margin-bottom:18px">
@@ -559,11 +587,39 @@ a.support-link:hover{background:var(--panel2)}
                 </div>
             </section>
 
+            <!-- GAMES -->
+            <section id="page-games" class="page">
+                <div class="page-heading">
+                    <div><h1>🎮 Games</h1><p>Play the games posted by the administrators. Your phone number and game password are filled in for you.</p></div>
+                </div>
+
+                <div class="panel" style="margin-bottom:18px">
+                    <div class="panel-title"><h3>Your game login</h3><small>Used automatically on the game register page</small></div>
+                    <div class="cred-box">
+                        <div class="cred-item">
+                            <div class="small muted">PHONE NUMBER</div>
+                            <div class="val" id="gamePhone">—</div>
+                            <button class="btn btn-secondary" type="button" onclick="copyText('gamePhone')">Copy</button>
+                        </div>
+                        <div class="cred-item">
+                            <div class="small muted">GAME PASSWORD</div>
+                            <div class="val" id="gamePassword">—</div>
+                            <button class="btn btn-secondary" type="button" onclick="copyText('gamePassword')">Copy</button>
+                        </div>
+                    </div>
+                    <div class="notice" style="margin-top:14px">
+                        This is a separate game password, not your Trade Market password. If a game does not fill the form by itself, use the Copy buttons and paste the details on the game's register page.
+                    </div>
+                </div>
+
+                <div class="game-grid" id="gameGrid"><div class="empty-state">Loading games...</div></div>
+            </section>
+
             <!-- PACKAGES -->
             <section id="page-packages" class="page">
                 <div class="page-heading"><div><h1>Packages</h1><p>Packages scheduled by the platform, bought with practice coins</p></div></div>
                 <div id="pkgEligibility" style="margin-bottom:14px"></div>
-                <div class="notice" style="margin-bottom:18px">Packages use virtual practice coins. Displayed rates are for practice  and a Each package pays its own daily amount, collectable once every 24 hours.</div>
+                <div class="notice" style="margin-bottom:18px">Packages use virtual practice coins. Displayed rates are for practice. Each package pays its own daily amount, collectable once every 24 hours.</div>
                 <div class="grid grid-3" id="packageGrid"><div class="empty-state">Loading packages...</div></div>
             </section>
 
@@ -594,6 +650,11 @@ a.support-link:hover{background:var(--panel2)}
                 </div>
 
                 <div class="collect-box" style="margin-bottom:18px"></div>
+
+                <div class="panel" style="margin-bottom:18px">
+                    <div class="panel-title"><h3>Daily package rewards</h3><small>Each package has its own button · once every 24 hours</small></div>
+                    <div id="walletPackages"><div class="empty-state">Loading packages...</div></div>
+                </div>
 
                 <div class="grid grid-3" style="margin-bottom:18px">
                     <!-- EXCHANGE -->
@@ -757,7 +818,7 @@ a.support-link:hover{background:var(--panel2)}
                             <div class="form-group"><label>Details (optional)</label><input id="rewardNote" placeholder="Add details"></div>
                         </div>
                         <button class="btn btn-primary" type="submit">Submit Reward Request</button>
-                        <p class="small muted" style="margin-top:10px">New member and upgrade rewards are credited automatically.</p>
+                        <p class="small muted" style="margin-top:10px">New member and upgrade rewards are credited automatically. Daily trading rewards are on the P2P Market page.</p>
                     </form>
                 </div>
 
@@ -812,7 +873,7 @@ a.support-link:hover{background:var(--panel2)}
     <nav class="bottom-nav">
         <button data-page="dashboard" class="active" onclick="navigate('dashboard')"><span>◫</span>Home</button>
         <button data-page="p2p" onclick="navigate('p2p')"><span>⇄</span>P2P</button>
-        <button data-page="packages" onclick="navigate('packages')"><span>▦</span>Packages</button>
+        <button data-page="games" onclick="navigate('games')"><span>🎮</span>Games</button>
         <button data-page="wallet" onclick="navigate('wallet')"><span>▣</span>Wallet</button>
         <button data-page="profile" onclick="navigate('profile')"><span>◎</span>Profile</button>
     </nav>
@@ -838,6 +899,8 @@ a.support-link:hover{background:var(--panel2)}
             <button class="nav-link active" onclick="showAdminPage('overview',this)"><span>▦</span> Overview</button>
             <button class="nav-link" onclick="showAdminPage('users',this)"><span>♙</span> Users</button>
             <button class="nav-link" onclick="showAdminPage('market',this)"><span>⇄</span> P2P Market</button>
+            <button class="nav-link" onclick="showAdminPage('tradeRewards',this)"><span>🎁</span> Trading Rewards</button>
+            <button class="nav-link" onclick="showAdminPage('games',this)"><span>🎮</span> Games</button>
             <button class="nav-link" onclick="showAdminPage('finance',this)"><span>Br</span> Deposits &amp; Withdrawals</button>
             <button class="nav-link" onclick="showAdminPage('packages',this)"><span>▣</span> Packages</button>
             <button class="nav-link" onclick="showAdminPage('purchases',this)"><span>🛒</span> Purchases</button>
@@ -903,7 +966,7 @@ a.support-link:hover{background:var(--panel2)}
                         <input type="search" id="adminUserSearch" placeholder="Search name, phone or referral code..." oninput="searchAdminUsers()">
                     </div>
                     <div class="table-responsive">
-                        <table>
+                        <table class="users-table">
                             <thead><tr><th>User</th><th>Phone</th><th>Coins</th><th>Birr</th><th>Team</th><th>Invited by</th><th>Membership</th><th>Account</th><th>Joined</th><th>Actions</th></tr></thead>
                             <tbody id="adminUsersTable"><tr><td colspan="10">Loading users...</td></tr></tbody>
                         </table>
@@ -958,6 +1021,88 @@ a.support-link:hover{background:var(--panel2)}
                 </div>
             </section>
 
+            <!-- TRADING REWARDS (ADMIN) -->
+            <section id="admin-page-tradeRewards" class="admin-page hidden">
+                <div class="page-heading">
+                    <div><h1>Daily Trading Rewards</h1><p>Gift coins to users who buy or sell a lot on the P2P Market in one day.</p></div>
+                    <button class="btn btn-primary" onclick="loadAdminTradeRewards()">Refresh</button>
+                </div>
+
+                <div class="content-card">
+                    <div class="card-heading"><h3>Reward rules</h3></div>
+                    <div class="notice" style="margin-bottom:14px">
+                        Example: a tier "SELL · 100000 coins · reward 10000" means: when a user sells 100000 coins in one day, he receives 10000 coins as a gift.
+                        Add as many tiers as you want, separately for buying and selling. A tier is paid once per user, per day. The day follows Ethiopian time.
+                    </div>
+                    <div class="form-grid" style="margin-bottom:12px">
+                        <div class="form-group"><label><input type="checkbox" id="trEnabled" checked> Trading rewards enabled</label></div>
+                        <div class="form-group">
+                            <label>Minimum different trading partners per day (anti-cheating, 0 = off)</label>
+                            <input type="number" id="trPartners" min="0" max="50" value="1">
+                        </div>
+                    </div>
+                    <div class="tier-row small muted"><div>Side</div><div>Coins traded in a day</div><div>Reward (coins)</div><div>Active</div><div></div></div>
+                    <div id="trTiers"></div>
+                    <div class="action-row">
+                        <button class="btn btn-outline" type="button" onclick="addTierRow()">+ Add tier</button>
+                        <button class="btn btn-primary" type="button" onclick="saveTradeRewards()">Save reward rules</button>
+                    </div>
+                </div>
+
+                <div class="content-card">
+                    <div class="card-heading"><h3>Recent reward payments</h3></div>
+                    <div class="table-responsive">
+                        <table>
+                            <thead><tr><th>User</th><th>Side</th><th>Day</th><th>Volume reached</th><th>Tier</th><th>Reward (coins)</th><th>Paid at</th></tr></thead>
+                            <tbody id="trClaims"><tr><td colspan="7">Loading...</td></tr></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- GAMES (ADMIN) -->
+            <section id="admin-page-games" class="admin-page hidden">
+                <div class="page-heading">
+                    <div><h1>Games</h1><p>Post game links. Users open them from the Games page with their phone number and game password filled in.</p></div>
+                    <button class="btn btn-primary" onclick="resetGameForm()">+ New game</button>
+                </div>
+
+                <div class="content-card">
+                    <div class="card-heading"><h3 id="gameFormTitle">Add a game</h3></div>
+                    <div class="notice" style="margin-bottom:14px">
+                        Use these placeholders in the links and they are replaced for every user:
+                        <b>{phone}</b> (phone number), <b>{password}</b> (the user's game password), <b>{name}</b> (full name), <b>{ref}</b> (referral code).<br>
+                        Example register link: <b>https://mygame.com/register?phone={phone}&amp;password={password}</b><br>
+                        {password} is a separate game password made for each user. It is never the real Trade Market password.
+                        Links must start with https://
+                    </div>
+                    <form id="gameForm">
+                        <input type="hidden" id="gameEditId">
+                        <div class="form-grid">
+                            <div class="form-group"><label>Game title</label><input id="gameTitle" required placeholder="Lucky Wheel"></div>
+                            <div class="form-group"><label>Sort order (small = first)</label><input id="gameSort" type="number" value="0"></div>
+                        </div>
+                        <div class="form-group"><label>Play link (login / game page)</label><input id="gamePlayUrl" required placeholder="https://mygame.com/login?phone={phone}&password={password}"></div>
+                        <div class="form-group"><label>Register link (optional, opened by the Register button)</label><input id="gameRegUrl" placeholder="https://mygame.com/register?phone={phone}&password={password}"></div>
+                        <div class="form-group"><label>Image link (optional)</label><input id="gameImage" placeholder="https://.../cover.jpg"></div>
+                        <div class="form-group"><label>Description (optional)</label><textarea id="gameDesc" rows="2"></textarea></div>
+                        <div class="form-group"><label><input type="checkbox" id="gameActive" checked> Visible to users</label></div>
+                        <button class="btn btn-primary" type="submit">Save game</button>
+                        <button class="btn btn-outline" type="button" onclick="resetGameForm()">Clear</button>
+                    </form>
+                </div>
+
+                <div class="content-card">
+                    <div class="card-heading"><h3>Posted games</h3></div>
+                    <div class="table-responsive">
+                        <table>
+                            <thead><tr><th>Order</th><th>Title</th><th>Play link</th><th>Register link</th><th>Status</th><th>Actions</th></tr></thead>
+                            <tbody id="adminGamesTable"><tr><td colspan="6">Loading...</td></tr></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
             <!-- FINANCE (ADMIN) -->
             <section id="admin-page-finance" class="admin-page hidden">
                 <div class="page-heading">
@@ -978,6 +1123,8 @@ a.support-link:hover{background:var(--panel2)}
                     <div class="form-grid">
                         <div class="form-group"><label>Minimum deposit (birr)</label><input type="number" id="finMinDep" min="0" step="0.01"></div>
                         <div class="form-group"><label>Minimum withdrawal (birr)</label><input type="number" id="finMinWd" min="0" step="0.01"></div>
+                        <div class="form-group"><label>Maximum withdrawal per request (0 = no limit)</label><input type="number" id="finMaxWd" min="0" step="0.01"></div>
+                        <div class="form-group"><label>Maximum withdrawn per user per day (0 = no limit)</label><input type="number" id="finMaxWdDay" min="0" step="0.01"></div>
                     </div>
                     <button class="btn btn-primary" onclick="saveFinanceSettings()">Save finance settings</button>
                 </div>
@@ -1080,6 +1227,7 @@ a.support-link:hover{background:var(--panel2)}
                             </tbody>
                         </table>
                     </div>
+                    <p class="small muted" style="margin-top:12px">Daily buy / sell volume gifts are set on the <b>Trading Rewards</b> page.</p>
                 </div>
 
                 <div class="content-card">
@@ -1320,6 +1468,7 @@ let p2pDepth = { buys: [], sells: [] };
 let p2pDepthTimer = null;
 let p2pListTimer = null;
 let collecting = false;
+let adminGamesList = [];
 
 /* membership: ACTIVE only after the user has bought a package (null = not loaded yet) */
 let isMember = null;
@@ -1415,6 +1564,13 @@ function confirmAction(message, action) {
 }
 function closeConfirmModal() { closeModal("confirmModal"); }
 
+async function copyText(elementId) {
+    try {
+        await navigator.clipboard.writeText($(elementId).textContent.trim());
+        showToast("Copied");
+    } catch { showToast("Unable to copy", "error"); }
+}
+
 /* ==========================================
    MEMBERSHIP (active = has bought a package)
 ========================================== */
@@ -1464,8 +1620,6 @@ function applyMembership() {
 
 /* ==========================================
    SUPPORT LINKS (visible ONLY after login)
-   Customer service (Telegram + WhatsApp) and the channel.
-   The channel is highly recommended; customer service is not.
 ========================================== */
 
 function setLink(id, url) {
@@ -1662,6 +1816,7 @@ function navigate(page) {
     const loaders = {
         dashboard: () => { loadDashboard(); loadCollect(); refreshMembership(); startDashboardMarket(); },
         p2p: startP2P,
+        games: loadGames,
         packages: loadPackages,
         wallet: loadWallet,
         transactions: loadTransactions,
@@ -1750,9 +1905,44 @@ async function loadTransactions() {
 }
 
 /* ==========================================
+   GAMES (user)
+   The server fills {phone} and {password} in each
+   game's links, so the game's register page opens
+   with the user's details already typed in.
+========================================== */
+
+async function loadGames() {
+    const grid = $("gameGrid");
+    try {
+        const d = await api("/api/games");
+        $("gamePhone").textContent = d.credentials?.phone || "—";
+        $("gamePassword").textContent = d.credentials?.password || "—";
+
+        const list = d.games || [];
+        if (!list.length) {
+            grid.innerHTML = `<div class="empty-state">No games have been posted yet. Please check again later.</div>`;
+            return;
+        }
+        grid.innerHTML = list.map(g => `
+            <div class="game-card">
+                <div class="game-img">${g.image_url ? `<img src="${safe(g.image_url)}" alt="${safe(g.title)}" loading="lazy" onerror="this.parentElement.textContent='🎮'">` : "🎮"}</div>
+                <div class="game-body">
+                    <h3>${safe(g.title)}</h3>
+                    <p>${safe(g.description || "Tap Play to open the game.")}</p>
+                    <div class="game-actions">
+                        <a class="btn btn-primary" href="${safe(g.play_url)}" target="_blank" rel="noopener noreferrer">▶ Play</a>
+                        <a class="btn btn-secondary" href="${safe(g.register_url)}" target="_blank" rel="noopener noreferrer">Register</a>
+                    </div>
+                </div>
+            </div>
+        `).join("");
+    } catch (error) {
+        grid.innerHTML = `<div class="empty-state">${safe(error.message)}</div>`;
+    }
+}
+
+/* ==========================================
    COLLECT DAILY PACKAGE EARNINGS
-   Each package pays its OWN daily amount, once every 24h per package.
-   Users without a package have nothing to collect.
 ========================================== */
 
 async function loadCollect() {
@@ -1792,6 +1982,48 @@ async function collectEarnings(button) {
     }
 }
 
+async function loadWalletPackages() {
+    const box = $("walletPackages");
+    if (!box) return;
+    try {
+        const data = await api("/api/packages/my");
+        const list = (data.packages || []).filter(p => String(p.status || "active") === "active");
+        if (!list.length) {
+            box.innerHTML = `<div class="empty-state">You have no active packages. <a href="#" onclick="navigate('packages');return false">Buy a package</a> to start collecting daily coins.</div>`;
+            return;
+        }
+        box.innerHTML = list.map(p => `
+            <div class="team-member">
+                <div>
+                    <strong>${safe(p.packages?.name || "Package")}</strong>
+                    <div class="small muted">Package ${coins(p.amount)} · pays <span class="green">${coins(p.daily_amount)}</span> per day · ends ${fmtDate(p.ends_at)}</div>
+                </div>
+                ${p.ready
+                    ? `<button class="btn btn-primary" onclick="collectOne('${safe(p.id)}', this)">Collect ${num(p.daily_amount)} coins</button>`
+                    : `<button class="btn btn-secondary" disabled>Next: ${fmtDate(p.next_collect_at)}</button>`}
+            </div>
+        `).join("");
+    } catch (error) {
+        box.innerHTML = `<div class="empty-state">${safe(error.message)}</div>`;
+    }
+}
+
+async function collectOne(id, button) {
+    if (collecting) return;
+    collecting = true;
+    if (button) button.disabled = true;
+    try {
+        const r = await api("/api/packages/my/" + encodeURIComponent(id) + "/collect", { method: "POST", body: "{}" });
+        showToast(r.message || "Collected");
+    } catch (error) {
+        showToast(error.message, "error");
+    } finally {
+        collecting = false;
+        await Promise.all([loadCollect(), loadDashboard(), loadMyPackages()]);
+        if ($("page-wallet").classList.contains("active")) loadWallet();
+    }
+}
+
 /* ==========================================
    WALLET: coins + birr, deposit, withdraw, exchange
 ========================================== */
@@ -1804,7 +2036,9 @@ async function loadWallet() {
         $("walletBirr").textContent = birrText(d.birr_balance);
         document.querySelectorAll(".rateText").forEach(el => el.textContent = d.rate);
         $("minDepositText").textContent = "Minimum " + d.min_deposit + " birr";
-        $("minWithdrawText").textContent = "Minimum " + d.min_withdraw + " birr";
+        $("minWithdrawText").textContent = "Min " + d.min_withdraw + " birr" +
+            (d.max_withdraw ? " · Max " + d.max_withdraw + " per request" : "") +
+            (d.max_withdraw_day ? " · " + d.max_withdraw_day + " per day" : "");
 
         const depSel = $("depMethod"), prev = depSel.value;
         depSel.innerHTML = (d.accounts || []).map(a => `<option value="${safe(a.bank)}">${safe(a.bank)}</option>`).join("");
@@ -1817,6 +2051,7 @@ async function loadWallet() {
         renderRows("depositsTable", d.deposits || [], x => `<tr><td>${fmtDate(x.created_at)}</td><td>${safe(x.method)}</td><td>${num(x.amount)}</td><td>${statusBadge(x.status)}</td></tr>`, 4);
         renderRows("withdrawalsTable", d.withdrawals || [], x => `<tr><td>${fmtDate(x.created_at)}</td><td>${safe(x.method)}</td><td>${num(x.amount)}</td><td>${statusBadge(x.status)}</td></tr>`, 4);
         updateExchangePreview();
+        loadWalletPackages();
     } catch (error) { console.error(error); }
     loadCollect();
 }
@@ -1973,9 +2208,52 @@ async function p2pPollDepth() {
     try { p2pDepth = await api("/api/p2p/depth"); } catch {}
 }
 
+/* daily trading rewards: today's progress for this user */
+async function p2pLoadRewardProgress() {
+    const box = $("rewardProgress");
+    if (!box) return;
+    try {
+        const d = await api("/api/p2p/reward-progress");
+        if (!d.enabled) {
+            box.innerHTML = `<div class="empty-state">Daily trading rewards are not active right now.</div>`;
+            return;
+        }
+        const tiers = d.tiers || [];
+        if (!tiers.length) {
+            box.innerHTML = `<div class="empty-state">No trading reward tiers have been set yet.</div>`;
+            return;
+        }
+        const need = Number(d.min_counterparties || 0);
+        const rows = tiers.slice().sort((a, b) => a.side === b.side ? a.minCoins - b.minCoins : (a.side === "sell" ? -1 : 1)).map(t => {
+            const vol = Number(d.volume?.[t.side] || 0);
+            const partners = Number(d.partners?.[t.side] || 0);
+            const pct = Math.min(100, vol / t.minCoins * 100);
+            const reached = vol >= t.minCoins;
+            let state;
+            if (t.claimed) state = `<span class="status status-completed">REWARD RECEIVED</span>`;
+            else if (reached && partners < need) state = `<span class="status status-pending">NEED ${need - partners} MORE PARTNER(S)</span>`;
+            else state = `<span class="status status-open">IN PROGRESS</span>`;
+            return `
+            <div style="margin-bottom:16px">
+                <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap">
+                    <div><strong class="${t.side === "buy" ? "green" : "red"}">${t.side === "buy" ? "BUY" : "SELL"}</strong>
+                        ${num(t.minCoins)} coins today → <strong class="yellow">${num(t.reward)} coins gift</strong></div>
+                    ${state}
+                </div>
+                <div class="progress-bar"><i style="width:${pct.toFixed(1)}%"></i></div>
+                <div class="small muted">${num(vol)} / ${num(t.minCoins)} coins · ${partners} trading partner(s) today</div>
+            </div>`;
+        }).join("");
+        box.innerHTML = rows + (need > 0
+            ? `<div class="small muted">To receive a reward you must trade with at least ${need} different user(s) in the same day.</div>` : "");
+    } catch (error) {
+        box.innerHTML = `<div class="empty-state">${safe(error.message)}</div>`;
+    }
+}
+
 async function p2pRefreshAll() {
     try {
-        await Promise.all([p2pLoadMe(), p2pLoadOffers(), p2pLoadMyOffers(), p2pLoadTrades(), p2pPollDepth()]);
+        await Promise.all([p2pLoadMe(), p2pLoadOffers(), p2pLoadMyOffers(), p2pLoadTrades(), p2pPollDepth(), p2pLoadRewardProgress()]);
     } catch (error) { console.error("P2P:", error); }
 }
 
@@ -1989,6 +2267,7 @@ async function startP2P() {
         p2pLoadMyOffers().catch(() => {});
         p2pLoadTrades().catch(() => {});
         p2pLoadMe().catch(() => {});
+        p2pLoadRewardProgress().catch(() => {});
     }, 3000);
 }
 
@@ -2064,12 +2343,6 @@ $("tradeForm")?.addEventListener("submit", async event => {
 
 /* ==========================================
    LIVE MARKET: dashboard price chart + trade wave
-   All data is REAL and comes from the server:
-     - buy / sell posts      -> /api/p2p/depth        (every second)
-     - completed trades      -> /api/p2p/recent-trades (every 3 seconds)
-     - reference price/fee   -> /api/p2p/me
-     - my open offers        -> /api/p2p/my-offers
-   Each kind of data has its own colour and moves when users act.
 ========================================== */
 
 const COLORS = {
@@ -2599,6 +2872,7 @@ function showAdminPage(page, button) {
 
     const titles = {
         overview: "Admin Overview", users: "Manage Users", market: "P2P Market Control",
+        tradeRewards: "Daily Trading Rewards", games: "Games",
         finance: "Deposits & Withdrawals", packages: "Manage Packages",
         purchases: "Package Purchases", referrals: "Referral Management", rewards: "Rewards",
         "password-requests": "Password Reset Requests", notifications: "Notifications",
@@ -2610,6 +2884,8 @@ function showAdminPage(page, button) {
         overview: loadAdminDashboard,
         users: () => loadAdminUsers(),
         market: loadAdminMarket,
+        tradeRewards: loadAdminTradeRewards,
+        games: loadAdminGames,
         finance: loadAdminFinance,
         packages: loadAdminPackages,
         purchases: loadAdminPurchases,
@@ -2650,6 +2926,145 @@ async function loadAdminDashboard() {
             </tr>
         `, 5);
     } catch (error) { showToast(error.message, "error"); }
+}
+
+/* ---------- admin: daily trading rewards ---------- */
+
+function tierRow(t = {}) {
+    const side = t.side === "buy" ? "buy" : "sell";
+    return `<div class="tier-row">
+        <select>
+            <option value="sell" ${side === "sell" ? "selected" : ""}>SELL</option>
+            <option value="buy" ${side === "buy" ? "selected" : ""}>BUY</option>
+        </select>
+        <input type="number" min="1" step="1" placeholder="100000" value="${safe(t.minCoins ?? "")}">
+        <input type="number" min="0" step="1" placeholder="10000" value="${safe(t.reward ?? "")}">
+        <label style="display:flex;align-items:center;font-size:12px"><input type="checkbox" ${t.active === false ? "" : "checked"}>on</label>
+        <button class="btn btn-danger" type="button" onclick="this.parentElement.remove()">✕</button>
+    </div>`;
+}
+function addTierRow() { $("trTiers").insertAdjacentHTML("beforeend", tierRow()); }
+
+async function loadAdminTradeRewards() {
+    try {
+        const d = await api("/api/admin/trade-rewards", {}, true);
+        const s = d.settings || {};
+        $("trEnabled").checked = s.enabled !== false;
+        $("trPartners").value = s.minCounterparties ?? 1;
+        $("trTiers").innerHTML = (s.tiers || []).map(tierRow).join("");
+
+        renderRows("trClaims", d.claims || [], c => `
+            <tr>
+                <td>${safe(c.users?.name || c.user_id)}<div class="small muted">${safe(c.users?.phone || "")}</div></td>
+                <td><strong class="${c.side === "buy" ? "green" : "red"}">${safe(c.side).toUpperCase()}</strong></td>
+                <td>${safe(c.day)}</td>
+                <td>${num(c.volume)}</td>
+                <td>${num(c.min_coins)}</td>
+                <td class="green">${num(c.reward)}</td>
+                <td>${fmtDate(c.created_at)}</td>
+            </tr>`, 7);
+    } catch (error) { showToast(error.message, "error"); }
+}
+
+async function saveTradeRewards() {
+    const tiers = [...$("trTiers").children].map(r => {
+        const f = r.querySelectorAll("select, input");
+        return {
+            side: f[0].value,
+            minCoins: Number(f[1].value),
+            reward: Number(f[2].value),
+            active: f[3].checked
+        };
+    }).filter(t => t.minCoins > 0);
+
+    try {
+        await api("/api/admin/trade-rewards", {
+            method: "PUT",
+            body: JSON.stringify({
+                enabled: $("trEnabled").checked,
+                minCounterparties: Number($("trPartners").value || 0),
+                tiers
+            })
+        }, true);
+        showToast("Trading rewards saved");
+        loadAdminTradeRewards();
+    } catch (error) { showToast(error.message, "error"); }
+}
+
+/* ---------- admin: games ---------- */
+
+async function loadAdminGames() {
+    try {
+        const d = await api("/api/admin/games", {}, true);
+        adminGamesList = d.games || [];
+        renderRows("adminGamesTable", adminGamesList, g => `
+            <tr>
+                <td>${safe(g.sort_order)}</td>
+                <td><strong>${safe(g.title)}</strong></td>
+                <td style="max-width:260px;overflow:hidden;text-overflow:ellipsis">${safe(g.play_url)}</td>
+                <td style="max-width:260px;overflow:hidden;text-overflow:ellipsis">${safe(g.register_url || "—")}</td>
+                <td>${statusBadge(g.active ? "active" : "disabled")}</td>
+                <td><div class="action-cell">
+                    <button class="btn btn-outline" onclick="editGame('${safe(g.id)}')">Edit</button>
+                    <button class="btn btn-danger" onclick="deleteGame('${safe(g.id)}')">Delete</button>
+                </div></td>
+            </tr>`, 6);
+    } catch (error) { showToast(error.message, "error"); }
+}
+
+function resetGameForm() {
+    $("gameForm").reset();
+    $("gameEditId").value = "";
+    $("gameActive").checked = true;
+    $("gameFormTitle").textContent = "Add a game";
+}
+
+function editGame(id) {
+    const g = adminGamesList.find(x => String(x.id) === String(id));
+    if (!g) return;
+    $("gameEditId").value = g.id;
+    $("gameTitle").value = g.title || "";
+    $("gameSort").value = g.sort_order ?? 0;
+    $("gamePlayUrl").value = g.play_url || "";
+    $("gameRegUrl").value = g.register_url || "";
+    $("gameImage").value = g.image_url || "";
+    $("gameDesc").value = g.description || "";
+    $("gameActive").checked = g.active !== false;
+    $("gameFormTitle").textContent = "Edit game";
+    $("gameForm").scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
+$("gameForm")?.addEventListener("submit", async event => {
+    event.preventDefault();
+    const id = $("gameEditId").value;
+    const body = {
+        title: $("gameTitle").value.trim(),
+        sort_order: Number($("gameSort").value || 0),
+        play_url: $("gamePlayUrl").value.trim(),
+        register_url: $("gameRegUrl").value.trim(),
+        image_url: $("gameImage").value.trim(),
+        description: $("gameDesc").value.trim(),
+        active: $("gameActive").checked
+    };
+    try {
+        await api(id ? "/api/admin/games/" + encodeURIComponent(id) : "/api/admin/games", {
+            method: id ? "PUT" : "POST",
+            body: JSON.stringify(body)
+        }, true);
+        showToast(id ? "Game updated" : "Game added");
+        resetGameForm();
+        loadAdminGames();
+    } catch (error) { showToast(error.message, "error"); }
+});
+
+function deleteGame(id) {
+    confirmAction("Delete this game? Users will no longer see it.", async () => {
+        try {
+            await api("/api/admin/games/" + encodeURIComponent(id), { method: "DELETE" }, true);
+            showToast("Game deleted");
+            loadAdminGames();
+        } catch (error) { showToast(error.message, "error"); }
+    });
 }
 
 /* ---------- admin: P2P market ---------- */
@@ -2735,6 +3150,8 @@ async function loadAdminFinance() {
         $("finAccounts").innerHTML = (d.accounts || []).map(accountRow).join("");
         $("finMinDep").value = d.settings.minDeposit;
         $("finMinWd").value = d.settings.minWithdraw;
+        $("finMaxWd").value = d.settings.maxWithdraw || 0;
+        $("finMaxWdDay").value = d.settings.maxWithdrawDay || 0;
 
         renderRows("finDeposits", d.deposits || [], x => `
             <tr>
@@ -2774,7 +3191,13 @@ async function saveFinanceSettings() {
     try {
         await api("/api/admin/finance/settings", {
             method: "PUT",
-            body: JSON.stringify({ accounts, minDeposit: Number($("finMinDep").value), minWithdraw: Number($("finMinWd").value) })
+            body: JSON.stringify({
+                accounts,
+                minDeposit: Number($("finMinDep").value),
+                minWithdraw: Number($("finMinWd").value),
+                maxWithdraw: Number($("finMaxWd").value || 0),
+                maxWithdrawDay: Number($("finMaxWdDay").value || 0)
+            })
         }, true);
         showToast("Finance settings saved");
         loadAdminFinance();
